@@ -1,0 +1,19 @@
+{
+  "name": "gympass",
+  "private": true,
+  "packageManager": "pnpm@12.26.0",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "turbo run build",
+    "test": "turbo run test",
+    "typecheck": "turbo run typecheck",
+    "lint": "turbo run lint"
+  },
+  "devDependencies": {
+    "supabase": "^3.5.0",
+    "turbo": "^2.11.13",
+    "typescript": "^5.9.3"
+  }
+}

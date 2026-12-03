@@ -1,0 +1,21 @@
+# Dependencies & build outputs
+node_modules/
+.pnpm-store/
+.turbo/
+dist/
+build/
+coverage/
+
+# Environment files
+.env
+.env.*
+!.env.example
+
+# Supabase local state
+supabase/.branches/
+supabase/.temp/
+
+# Logs & OS files
+*.log
+.DS_Store
+Thumbs.db
