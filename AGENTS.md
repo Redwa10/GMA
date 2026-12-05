@@ -10,3 +10,4 @@ Engineering rules for all work in the GymPass repository:
 6. **Record every assumption in `docs/ASSUMPTIONS.md`.** Anything marked `ASSUMPTION` (or any confirmed design choice) must be implemented as a named constant or setting and documented in `docs/ASSUMPTIONS.md`.
 7. **Never use the `service_role` key in client code.** The Supabase `service_role` key is strictly restricted to Deno Edge Functions and CLI scripts.
 8. **Ask when something is ambiguous instead of inventing behavior.** Stop and ask the user whenever a requirement, formula, or edge case in `docs/SPEC.md` is unclear.
+9. **Port UI from `docs/design/web app`.** Do NOT design web UI from scratch. Inspect `docs/design/web app` first and port its exact visual layout, color tokens, typography, spacing, and Tailwind styles into `apps/web` as clean, interactive Next.js App Router React components.

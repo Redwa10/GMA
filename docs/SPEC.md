@@ -41,7 +41,7 @@ TypeScript (strict) in a `pnpm` + Turborepo monorepo: `packages/shared`, `apps/w
 ## 3. DATA MODEL (RLS on every table)
 
 - `gyms`: `id, name, slug (unique), logo_url, icon_paths, opening_hours, support_phone, timezone, clock_style, expiring_threshold_days, grace_days, duplicate_scan_window_mins, billing_rate_birr`.
-- `gym_staff`: `id, gym_id, user_id, full_name, role ('owner'|'staff'), is_active`.
+- `gym_staff`: `id, gym_id, user_id (nullable), full_name, phone (E.164 with +), phone_digits (generated, digits only), role ('owner'|'staff'), is_active`.
 - `plans`: `id, gym_id, name, duration_days, price_birr, is_active`.
 - `members`: `id, gym_id, user_id (nullable), member_code, full_name, phone (E.164 with +), phone_digits (generated, digits only), photo_path, weekly_goal (default 3), deletion_requested_at, anonymized_at, updated_at`.
   - `member_code` is GLOBALLY unique: `M-` plus 7 characters from `ABCDEFGHJKMNPQRSTUVWXYZ23456789`. A code from another gym resolves to "unknown", never revealing that gym's data.
@@ -56,29 +56,45 @@ TypeScript (strict) in a `pnpm` + Turborepo monorepo: `packages/shared`, `apps/w
 
 ## 4. SECURITY AND DATABASE FUNCTIONS
 
-- Clients get scoped SELECT only on tenant tables. ALL writes go through `SECURITY DEFINER` functions that derive the gym from `gym_staff` (never trust a client-supplied gym) and write the audit log inside the same transaction.
+- Clients get scoped SELECT only on tenant tables. ALL writes go through `SECURITY DEFINER` functions. A function may accept `gym_id` only to choose among the gyms the caller belongs to; it must verify the caller is an active `gym_staff` row for that gym (or the member, for member-scoped calls) and never trust any other client-supplied identity. Audit log entries are written inside the same transaction.
+- Every `SECURITY DEFINER` function sets an explicit `search_path`, revokes EXECUTE from `PUBLIC` and `anon`, grants it only to `authenticated`, and re-checks authorization inside its body.
 - Helpers in a `private` schema: `is_gym_staff(gym_id)`, `is_gym_owner(gym_id)`, `is_own_member(member_id)`, `is_platform_admin()`.
-- Functions: `register_member` (member + membership + payment, atomic), `record_renewal`, `record_check_in`, `void_check_in` (staff within 10 minutes, owner anytime), `void_payment` (also voids the linked membership), `request_account_deletion`, `finalize_billing_period`, `platform_create_gym`.
-- `record_check_in(gym_id, client_id, member_code, checked_in_at, source, section, outcome, override_reason, client_status, device_id)`:
+- **The database is authoritative for dates and status.** Functions compute start dates, end dates, status, and `days_left` using the gym's timezone and the rules in section 1. The shared TypeScript helpers are used for display, previews, and offline evaluation, and must pass the same test vectors as the SQL.
+- **Idempotency.** `register_member`, `record_renewal`, `void_check_in`, and `void_payment` take a client-generated `request_id`. Store `(gym_id, function_name, request_id, result, created_at)` in `idempotency_keys`, unique on `(gym_id, function_name, request_id)`. A repeated call returns the stored result and changes nothing. `record_check_in` is idempotent on `client_id`.
+- Functions, each introduced with the feature that needs it (section 8): `register_member`, `record_renewal`, `record_check_in`, `void_check_in`, `void_payment`, `get_scanner_sync`, `request_account_deletion`, `finalize_billing_period`, `platform_create_gym`.
+- `register_member(gym_id, request_id, full_name, phone, photo_path, plan_id, amount_birr, payment_method, start_date?)`:
+  - Creates the member, membership, payment, and audit entry in one transaction. Staff or owner only.
+  - Normalizes the phone, and generates `member_code`.
+  - If the phone already exists in that gym, return `{result: 'exists', member_id}` and create nothing.
+  - If `start_date` is null, use today in the gym's timezone. If supplied (web only), validate it (ASSUMPTION: between 30 days before and 30 days after today) and audit it. The scanner app never sends it.
+- `record_renewal(gym_id, request_id, member_id, plan_id, amount_birr, payment_method, start_date?)`:
+  - Computes the start date by the renewal rule in section 1, with the same optional `start_date` handling.
+  - Stores `expected_amount_birr` from the plan and flags a mismatch.
+  - Creates the membership, payment, and audit entry in one transaction.
+- `record_check_in(gym_id, client_id, member_code, checked_in_at, device_now, source, section, outcome, override_reason, client_status, device_id)`:
+  - `outcome` is `admitted | override | denied`. `source` is `scanner_app | usb_scanner | manual`.
   - Verify the caller is active staff of the gym, and resolve the member within that gym.
-  - Idempotent on `client_id`.
-  - Apply the duplicate window server-side against admitted or override rows only.
-  - Compute `status_at_scan` and `days_left_at_scan` as of the check-in date in the gym's timezone.
-  - Reject an `admitted` outcome for an expired member, and require a reason for `override`.
+  - Apply the duplicate window server-side across all devices, against admitted or override rows only. `denied` rows ignore the window.
+  - Compute `status_at_scan` and `days_left_at_scan` as of the gym-local date of the corrected `checked_in_at`.
+  - Reject `admitted` for an expired member (grace excepted). `override` requires a reason. Manual check-ins follow the same rules.
+  - Clock skew (ASSUMPTION): `skew = server_now - device_now`. Store `server_received_at` and `clock_skew_seconds`. If `abs(skew) > 600`, set `clock_suspect = true` and shift `checked_in_at` by the skew.
   - Return `{result: 'recorded' | 'duplicate' | 'unknown' | 'rejected'}` per call.
+- `void_check_in(gym_id, request_id, check_in_id, reason)`: reason required. Staff within 10 minutes of the corrected `checked_in_at`, owner anytime.
+- `void_payment(gym_id, request_id, payment_id, reason)`: reason required. Also voids the linked membership (`status = 'voided'`).
+- `get_scanner_sync(gym_id, since)`: returns members changed since `since` (non-anonymized, including expired) with `member_code`, name, phone, thumbnail path, plan name, and `effective_end_date`. It also returns the ids of members removed or anonymized since then (so the cache deletes them), the gym's settings, and its active plans. A trigger bumps `members.updated_at` whenever the member's memberships, payments, or photo change.
 - Add `check_ins` to the Realtime publication and test that RLS applies to subscribers.
 
 ## 5. AUTH
 
-- **Owners and staff:** email and password. The owner creates staff through an Edge Function (creates the auth user and the `gym_staff` row). Deactivating a staff member sets `is_active = false` and revokes their sessions. People at several gyms pick a gym after login.
-- **Members:** phone OTP through a Supabase Send SMS Hook (Deno Edge Function):
-  1. Verify the Standard Webhooks signature.
+- **Owners and staff:** phone OTP (`+251[79]\d{8}`) via the `send-sms` Send SMS Hook (same OTP flow as members). Owners/staff can be pre-created by phone (`user_id` nullable) and automatically linked to `auth.users` on first verified sign-in. Deactivating a staff member sets `is_active = false` and revokes their sessions. People at several gyms pick a gym after login.
+- **All users (owners, staff, and members) via Supabase Send SMS Hook (`supabase/functions/send-sms`):**
+  1. Verify the Standard Webhooks signature (`SEND_SMS_HOOK_SECRET`).
   2. Normalize the phone to digits only. Supabase stores auth phone numbers WITHOUT the leading `+`.
-  3. Refuse to send unless the digits match a non-anonymized member.
-  4. Apply per-phone and per-IP rate limits.
-  5. Call a local Ethiopian SMS gateway with a registered sender ID.
+  3. Refuse to send unless the digits match an active `gym_staff` row (`is_active = true`) OR a non-anonymized `members` row (`anonymized_at IS NULL`).
+  4. Apply per-phone and per-IP rate limits (scheduled in F17).
+  5. When `AFROMESSAGE_ENABLED=true`, send via AfroMessage (`POST https://api.afromessage.com/api/send` with Bearer token `AFROMESSAGE_TOKEN`, `sender`, optional `from`, `to`, `message`). When `AFROMESSAGE_ENABLED=false` (dev), skip external delivery for test OTP `123456`.
 - **Validation (ASSUMPTION, confirm the numbering plan):** `^\+251[79]\d{8}$`.
-- **Linking:** triggers on BOTH `auth.users` insert and `members` insert or phone update set `members.user_id` for ALL member rows with the same `phone_digits` across gyms. Members at several gyms get a gym switcher.
+- **Linking:** triggers on `auth.users` insert/phone confirmation AND on `gym_staff` / `members` insert or phone update set `user_id` for matching `phone_digits` across gyms. Members and staff at several gyms get a gym switcher.
 
 ## 6. APPS AND WORKFLOWS
 
@@ -95,13 +111,31 @@ TypeScript (strict) in a `pnpm` + Turborepo monorepo: `packages/shared`, `apps/w
 - **Owner-only:** plans, staff accounts, CSV import (Ethiopian dates, row preview, atomic commit), revenue totals and export, billing report (Ethiopian month selector).
 - **Platform admin (minimal, v1.1):** create gyms and owners, set billing rate, finalize periods. Until then use SQL scripts in `supabase/scripts/`.
 
-### B. Scanner app (`apps/scanner`)
+### B. Scanner app (`apps/scanner`): full staff app
 
-- **Screens:** login, gym picker, scan, result (green, orange, red, blue, gray), settings (version, gym, last sync, logout). No search, register, or renew screens. Orange and red say "Renew at the desk".
-- **Sync:** download ALL non-anonymized members, including expired ones, with `member_code`, name, plan name, `effective_end_date`, and a photo thumbnail saved with `expo-file-system`, plus the gym's settings. Incremental by `updated_at`. Warn if the last sync is over 24 hours old, and allow "Refresh member" when online.
+- **Screens (18):** staff login, gym picker, first sync, scan, result (green, orange, red, blue, gray), member search, member quick view, undo confirmation, renew sheet, register form, register success (with QR), allow-once dialog, settings, update required.
+- **Auth:** phone OTP. Staff at several gyms pick a gym after login.
+- **Sync:** download ALL non-anonymized members, including expired ones, with `member_code`, name, phone, plan name, `effective_end_date`, and a photo thumbnail saved with `expo-file-system`, plus the gym's settings and its active plans (name, price, duration). Incremental by `updated_at`. Warn if the last sync is over 24 hours old. Allow "Refresh member" when online.
 - **Scan:** evaluate with the shared helpers in under 200 ms, show the result with sound, and keep the screen awake. Write to the `unsynced_check_ins` SQLite table with a client UUID, device timestamp, and `client_status`.
+- **Results and actions:**
+  - Green (active): auto-reset after 2.5 seconds.
+  - Orange (expiring or grace): shows days left, with Renew and Continue.
+  - Red (expired): Renew now, Allow once, Cancel. It stays until staff choose an action. After a timeout (ASSUMPTION: 20 seconds) with no action it records `denied`.
+  - Blue (duplicate within the gym's window): informational, no new row.
+  - Gray (unknown code): Search by name or phone, or Try again.
+- **Allow once:** reason required (preset reasons plus free text). Records `outcome = override` with `override_reason`. Works offline and is queued.
+- **Member search:** by name, phone, or code against the local cache, with status chips. Opens the member quick view (photo, name, phone, plan, effective end date, status, today's check-in state) with Manual check-in, Renew, and Undo (when eligible).
+- **Manual check-in:** queued like a scan, with `source = manual`. Works offline.
+- **Undo:** a button on the scan screen for the last check-in, available for 10 minutes (and from the quick view). Reason required. If the check-in is still unsynced, remove it from the queue locally (nothing reached the server; ASSUMPTION). If it has synced, call `void_check_in`, which needs a connection.
+- **Renew (online only in v1):** plan list, amount defaulting to the plan price (a different amount is flagged, with `expected_amount_birr` stored), payment method (`cash | mobile_money | bank_transfer`, helper text "Record how the gym received the payment"), then confirm. The start date comes from the shared renewal rule, with no date picker. Calls `record_renewal`. On success, update the local cache record at once.
+- **Register (online only in v1):** name, phone (+251 validation), optional photo (`expo-image-picker`, compressed with `expo-image-manipulator`, uploaded to the private bucket), plan, amount, payment method. The start date is today, with no picker. Calls `register_member`. On success, show the member card with a QR of `member_code` (`react-native-qrcode-svg`) and update the cache. A duplicate phone opens the existing member.
+- **Idempotency:** renew and register send a client-generated `request_id`, so a double tap or a retry on a bad connection never creates duplicates.
+- **Offline matrix:** works offline: scan, search, manual check-in, allow once, undo of unsynced check-ins. Needs internet, with a clear "needs internet" state and no hidden queueing: renew, register, undo of synced check-ins, refresh member.
 - **Flush** to `record_check_in` on app foreground, on reconnect, and on a 30-second timer while the queue is non-empty. Do not depend on background tasks. Show the pending count.
-- **Updates:** EAS Build profiles (`preview` APK, `production` AAB) plus `expo-updates` channels. Block scanning if the app is older than `min_scanner_version`.
+- **Permissions:** staff and owners can renew and register. Voiding payments stays on the web app.
+- **Not in the scanner:** void payment, plans, staff management, CSV import, billing, reports, revenue.
+- **Settings:** version, gym, last sync, pending count, refresh data, log out.
+- **Updates:** EAS Build profiles (`preview` APK, `production` AAB) plus `expo-updates` channels. Block scanning if the app is older than `min_scanner_version` (update required screen).
 
 ### C. Member PWA (`apps/member`)
 
@@ -127,13 +161,44 @@ TypeScript (strict) in a `pnpm` + Turborepo monorepo: `packages/shared`, `apps/w
 
 ## 8. EXECUTION ORDER
 
-Work in milestones. Do not start one until the previous passes its tests. Plan before coding, keep commits small, and record assumptions in `docs/ASSUMPTIONS.md`.
+Work on ONE feature (F#) at a time. Within a feature: database and functions first, then screens, then tests. Do not start the next feature until the current one passes its checks. Plan before coding, keep commits small, and record assumptions in `docs/ASSUMPTIONS.md`. For F2, F3, and any feature touching RLS, money, or dates, show the diff and wait for approval before committing.
 
-1. **M0:** monorepo, local Supabase, seed data (2 gyms, about 40 members each with mixed statuses).
-2. **M1:** migrations, RLS, functions, RLS test suite.
-3. **M2:** `packages/shared` with tests.
-4. **M3:** web app core (auth, plans, members, register, renew, live feed).
-5. **M4:** `/checkin` with USB scanner behavior. **Pilot-ready gate.**
-6. **M5:** scanner app.
-7. **M6:** member PWA.
-8. **M7:** billing report, CSV import, platform tooling, hardening.
+### Phase 0: foundation (no screens)
+
+- **F1** Monorepo, local Supabase, docs, AGENTS.md.
+- **F2** Core tables, indexes, constraints, RLS, private helpers, `idempotency_keys`, append-only audit protection, seed data (2 gyms, about 40 members each in mixed statuses), pgTAP cross-tenant tests. No business functions yet.
+- **F3** `packages/shared`: calendar, status, renewal, member codes, billing helpers, all tested.
+
+### Phase 1: owner and staff web app
+
+- **F4** Login, gym context, role-based shell, script to create the first gym and owner.
+- **F5** Plans and gym settings.
+- **F6** Register member (`register_member`) and the member card with QR.
+- **F7** Member list and profile.
+- **F8** `/checkin` page (`record_check_in`).
+- **F9** Live dashboard (Realtime).
+- **F10** Renewals and corrections (`record_renewal`, `void_check_in`, `void_payment`).
+- **F11** Expiring list and staff accounts.
+- **GATE: pilot-ready.** A gym can run a full day with a USB scanner.
+
+### Phase 2: scanner app
+
+- **F12** Staff login, gym picker, member sync (`get_scanner_sync`), first sync screen.
+- **F13** Scan and result screens, evaluated offline from the cache.
+- **F14** Offline queue and sync, allow once, `denied` timeout, settings, update-required screen, EAS Build and updates.
+- **GATE: offline-ready.** In airplane mode, scans work and queue. After reconnecting they sync, duplicates are ignored across two devices, and an expired member shows red.
+- **F15** Member search, quick view, manual check-in, undo.
+- **F16** Renew and register in the scanner (online only), photo upload, success QR.
+
+### Phase 3: member PWA
+
+- **F17** Phone OTP login (SMS hook, phone-linking triggers, rate limits), gym switcher.
+- **F18** Home and QR.
+- **F19** Activity and account (`request_account_deletion`).
+- **F20** PWA install: per-gym manifest and icons, offline.
+
+### Phase 4: money and onboarding
+
+- **F21** Billing report and snapshots (`finalize_billing_period`).
+- **F22** CSV import.
+- **F23** Operator tooling (`platform_create_gym`).

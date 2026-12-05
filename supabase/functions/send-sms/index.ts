@@ -1,0 +1,109 @@
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { Webhook } from "https://esm.sh/standardwebhooks@1.0.0";
+
+Deno.serve(async (req) => {
+  if (req.method !== "POST") {
+    return new Response("Method not allowed", { status: 405 });
+  }
+
+  const rawBody = await req.text();
+  const hookSecret = Deno.env
+    .get("SEND_SMS_HOOK_SECRET")
+    ?.replace("v1,whsec_", "");
+
+  if (!hookSecret) {
+    return new Response(
+      JSON.stringify({ error: "Missing SEND_SMS_HOOK_SECRET" }),
+      { status: 500 },
+    );
+  }
+
+  let payload: { user?: { phone?: string }; sms?: { otp?: string } };
+  try {
+    const wh = new Webhook(hookSecret);
+    payload = wh.verify(
+      rawBody,
+      Object.fromEntries(req.headers),
+    ) as typeof payload;
+  } catch {
+    return new Response(
+      JSON.stringify({ error: "Invalid webhook signature" }),
+      { status: 401 },
+    );
+  }
+
+  const phone = payload.user?.phone ?? "";
+  const otp = payload.sms?.otp ?? "";
+  const digits = phone.replace(/\D/g, "");
+
+  if (!digits || !otp) {
+    return new Response(JSON.stringify({ error: "Missing phone or otp" }), {
+      status: 400,
+    });
+  }
+
+  // Allowlist check using service_role
+  const supabase = createClient(
+    Deno.env.get("SUPABASE_URL")!,
+    Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+  );
+
+  const [{ data: staff }, { data: member }] = await Promise.all([
+    supabase
+      .from("gym_staff")
+      .select("id")
+      .eq("phone_digits", digits)
+      .eq("is_active", true)
+      .limit(1)
+      .maybeSingle(),
+    supabase
+      .from("members")
+      .select("id")
+      .eq("phone_digits", digits)
+      .is("anonymized_at", null)
+      .limit(1)
+      .maybeSingle(),
+  ]);
+
+  if (!staff && !member) {
+    return new Response(JSON.stringify({ error: "Phone not registered" }), {
+      status: 403,
+    });
+  }
+
+  // Dev bypass vs. Production AfroMessage
+  if (Deno.env.get("AFROMESSAGE_ENABLED") !== "true") {
+    console.log(`[DEV SMS] To: ${phone} | OTP: ${otp}`);
+    return new Response(JSON.stringify({ ok: true, dev: true }), {
+      headers: { "Content-Type": "application/json" },
+    });
+  }
+
+  const res = await fetch("https://api.afromessage.com/api/send", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${Deno.env.get("AFROMESSAGE_TOKEN")}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      from: Deno.env.get("AFROMESSAGE_FROM") || undefined,
+      sender: Deno.env.get("AFROMESSAGE_SENDER_ID"),
+      to: phone,
+      message: `Your GymPass verification code is ${otp}.`,
+    }),
+  });
+
+  if (!res.ok) {
+    const errText = await res.text();
+    return new Response(
+      JSON.stringify({ error: "AfroMessage failed", detail: errText }),
+      {
+        status: 502,
+      },
+    );
+  }
+
+  return new Response(JSON.stringify({ ok: true }), {
+    headers: { "Content-Type": "application/json" },
+  });
+});

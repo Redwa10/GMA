@@ -39,45 +39,32 @@ DECLARE
   v_price numeric(10, 2);
   v_today date := (now() AT TIME ZONE 'Africa/Addis_Ababa')::date;
 BEGIN
-  -- 1. Seed auth.users (idempotent)
-  INSERT INTO auth.users (
-    instance_id, id, aud, role, email, encrypted_password,
-    email_confirmed_at, raw_app_meta_data, raw_user_meta_data,
-    created_at, updated_at
-  )
-  VALUES
-    (
-      '00000000-0000-0000-0000-000000000000', v_platform_admin_id, 'authenticated', 'authenticated',
-      'admin@gympass.test', '$2a$10$7EqJtq98hPqEX7fNZaFWoO5f7N1zF1h1wR4mU1p1R2G4G2G2G2G2G',
-      now(), '{"provider":"email","providers":["email"]}'::jsonb, '{}'::jsonb, now(), now()
-    ),
-    (
-      '00000000-0000-0000-0000-000000000000', v_owner_a_id, 'authenticated', 'authenticated',
-      'owner-a@gympass.test', '$2a$10$7EqJtq98hPqEX7fNZaFWoO5f7N1zF1h1wR4mU1p1R2G4G2G2G2G2G',
-      now(), '{"provider":"email","providers":["email"]}'::jsonb, '{}'::jsonb, now(), now()
-    ),
-    (
-      '00000000-0000-0000-0000-000000000000', v_staff_a_id, 'authenticated', 'authenticated',
-      'staff-a@gympass.test', '$2a$10$7EqJtq98hPqEX7fNZaFWoO5f7N1zF1h1wR4mU1p1R2G4G2G2G2G2G',
-      now(), '{"provider":"email","providers":["email"]}'::jsonb, '{}'::jsonb, now(), now()
-    ),
-    (
-      '00000000-0000-0000-0000-000000000000', v_owner_b_id, 'authenticated', 'authenticated',
-      'owner-b@gympass.test', '$2a$10$7EqJtq98hPqEX7fNZaFWoO5f7N1zF1h1wR4mU1p1R2G4G2G2G2G2G',
-      now(), '{"provider":"email","providers":["email"]}'::jsonb, '{}'::jsonb, now(), now()
-    ),
-    (
-      '00000000-0000-0000-0000-000000000000', v_staff_b_id, 'authenticated', 'authenticated',
-      'staff-b@gympass.test', '$2a$10$7EqJtq98hPqEX7fNZaFWoO5f7N1zF1h1wR4mU1p1R2G4G2G2G2G2G',
-      now(), '{"provider":"email","providers":["email"]}'::jsonb, '{}'::jsonb, now(), now()
-    )
-  ON CONFLICT (id) DO NOTHING;
-
+  -- 1. Seed auth.users (idempotent, Phone OTP ready)
   INSERT INTO auth.users (
     instance_id, id, aud, role, phone, phone_confirmed_at,
     raw_app_meta_data, raw_user_meta_data, created_at, updated_at
   )
   VALUES
+    (
+      '00000000-0000-0000-0000-000000000000', v_platform_admin_id, 'authenticated', 'authenticated',
+      '251900000001', now(), '{"provider":"phone","providers":["phone"]}'::jsonb, '{}'::jsonb, now(), now()
+    ),
+    (
+      '00000000-0000-0000-0000-000000000000', v_owner_a_id, 'authenticated', 'authenticated',
+      '251911000101', now(), '{"provider":"phone","providers":["phone"]}'::jsonb, '{}'::jsonb, now(), now()
+    ),
+    (
+      '00000000-0000-0000-0000-000000000000', v_staff_a_id, 'authenticated', 'authenticated',
+      '251911000102', now(), '{"provider":"phone","providers":["phone"]}'::jsonb, '{}'::jsonb, now(), now()
+    ),
+    (
+      '00000000-0000-0000-0000-000000000000', v_owner_b_id, 'authenticated', 'authenticated',
+      '251922000101', now(), '{"provider":"phone","providers":["phone"]}'::jsonb, '{}'::jsonb, now(), now()
+    ),
+    (
+      '00000000-0000-0000-0000-000000000000', v_staff_b_id, 'authenticated', 'authenticated',
+      '251922000102', now(), '{"provider":"phone","providers":["phone"]}'::jsonb, '{}'::jsonb, now(), now()
+    ),
     (
       '00000000-0000-0000-0000-000000000000', v_member_a1_user_id, 'authenticated', 'authenticated',
       '251911000001', now(), '{"provider":"phone","providers":["phone"]}'::jsonb, '{}'::jsonb, now(), now()
@@ -90,7 +77,9 @@ BEGIN
       '00000000-0000-0000-0000-000000000000', v_member_b1_user_id, 'authenticated', 'authenticated',
       '251922000001', now(), '{"provider":"phone","providers":["phone"]}'::jsonb, '{}'::jsonb, now(), now()
     )
-  ON CONFLICT (id) DO NOTHING;
+  ON CONFLICT (id) DO UPDATE SET
+    phone = EXCLUDED.phone,
+    phone_confirmed_at = COALESCE(auth.users.phone_confirmed_at, EXCLUDED.phone_confirmed_at);
 
   INSERT INTO public.platform_admins (user_id)
   VALUES (v_platform_admin_id)
@@ -122,13 +111,14 @@ BEGIN
   ON CONFLICT (id) DO NOTHING;
 
   -- 3. Seed gym_staff
-  INSERT INTO public.gym_staff (id, gym_id, user_id, full_name, role, is_active)
+  INSERT INTO public.gym_staff (id, gym_id, user_id, full_name, phone, role, is_active)
   VALUES
-    ('11111111-1111-4111-8111-111111111301', v_gym_a_id, v_owner_a_id, 'Abebe Bikila (Owner A)', 'owner', true),
-    ('11111111-1111-4111-8111-111111111302', v_gym_a_id, v_staff_a_id, 'Tigist Tufa (Staff A)', 'staff', true),
-    ('22222222-2222-4222-8222-222222222401', v_gym_b_id, v_owner_b_id, 'Haile Gebrselassie (Owner B)', 'owner', true),
-    ('22222222-2222-4222-8222-222222222402', v_gym_b_id, v_staff_b_id, 'Derartu Tulu (Staff B)', 'staff', true)
-  ON CONFLICT (id) DO NOTHING;
+    ('11111111-1111-4111-8111-111111111301', v_gym_a_id, v_owner_a_id, 'Abebe Bikila (Owner A)', '+251911000101', 'owner', true),
+    ('11111111-1111-4111-8111-111111111302', v_gym_a_id, v_staff_a_id, 'Tigist Tufa (Staff A)', '+251911000102', 'staff', true),
+    ('22222222-2222-4222-8222-222222222401', v_gym_b_id, v_owner_b_id, 'Haile Gebrselassie (Owner B)', '+251922000101', 'owner', true),
+    ('22222222-2222-4222-8222-222222222402', v_gym_b_id, v_staff_b_id, 'Derartu Tulu (Staff B)', '+251922000102', 'staff', true)
+  ON CONFLICT (id) DO UPDATE SET
+    phone = EXCLUDED.phone;
 
   -- 4. Seed plans
   INSERT INTO public.plans (id, gym_id, name, duration_days, price_birr, is_active)
