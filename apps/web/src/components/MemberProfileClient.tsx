@@ -1,14 +1,20 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { QRCodeSVG } from "qrcode.react";
 import {
+  addDays,
+  calculateEndDate,
+  calculateRenewalDates,
   formatTime,
   todayInGymTz,
   type MemberAccessStatus,
 } from "@gympass/shared";
+import { createClient } from "@/lib/supabase/client";
 import { formatEthiopianDate, getInitials } from "@/lib/ethiopian-format";
+import { EthiopianDatePicker } from "@/components/EthiopianDatePicker";
 
 export interface ProfileMembershipRow {
   id: string;
@@ -51,11 +57,20 @@ export interface ProfileAuditLogRow {
   details: Record<string, unknown>;
 }
 
+export interface ProfileActivePlanOption {
+  id: string;
+  name: string;
+  duration_days: number;
+  price_birr: number;
+}
+
 interface MemberProfileClientProps {
+  gymId: string;
   gymName: string;
   gymLogoUrl: string | null;
   timezone: string;
   clockStyle: "standard" | "ethiopian";
+  todayIso: string;
   isOwner: boolean;
   member: {
     id: string;
@@ -69,6 +84,8 @@ interface MemberProfileClientProps {
   isLastDay: boolean;
   effectiveEndDate: string | null;
   currentPlanName: string | null;
+  activePlans: ProfileActivePlanOption[];
+  initialOpenRenew?: boolean;
   memberships: ProfileMembershipRow[];
   payments: ProfilePaymentRow[];
   checkIns: ProfileCheckInRow[];
@@ -76,6 +93,7 @@ interface MemberProfileClientProps {
 }
 
 type DossierTab = "checkins" | "payments" | "audit";
+type PaymentMethod = "cash" | "mobile_money" | "bank_transfer";
 
 function formatPaymentMethod(method: ProfilePaymentRow["payment_method"]): string {
   if (method === "mobile_money") return "Mobile Money";
@@ -125,10 +143,12 @@ function StatusPill({
 }
 
 export function MemberProfileClient({
+  gymId,
   gymName,
   gymLogoUrl,
   timezone,
   clockStyle,
+  todayIso,
   isOwner,
   member,
   status,
@@ -136,13 +156,63 @@ export function MemberProfileClient({
   isLastDay,
   effectiveEndDate,
   currentPlanName,
+  activePlans,
+  initialOpenRenew = false,
   memberships,
   payments,
   checkIns,
   auditLogs,
 }: MemberProfileClientProps) {
+  const router = useRouter();
   const [activeTab, setActiveTab] = useState<DossierTab>("checkins");
   const [printOpen, setPrintOpen] = useState(false);
+
+  // Renewal modal state
+  const defaultPlan = activePlans[0] ?? null;
+  const defaultRenewal = defaultPlan
+    ? calculateRenewalDates({
+        effectiveEndDate,
+        today: todayIso,
+        durationDays: defaultPlan.duration_days,
+      })
+    : { startDate: todayIso, endDate: todayIso };
+
+  const [renewOpen, setRenewOpen] = useState(initialOpenRenew && activePlans.length > 0);
+  const [renewRequestId, setRenewRequestId] = useState(() => crypto.randomUUID());
+  const [renewPlanId, setRenewPlanId] = useState(defaultPlan?.id ?? "");
+  const [renewStartDate, setRenewStartDate] = useState(defaultRenewal.startDate);
+  const [renewMethod, setRenewMethod] = useState<PaymentMethod>("cash");
+  const [renewAmount, setRenewAmount] = useState(
+    defaultPlan ? String(defaultPlan.price_birr) : "",
+  );
+  const [renewBusy, setRenewBusy] = useState(false);
+  const [renewError, setRenewError] = useState<string | null>(null);
+
+  // Void modal state (check-in or payment)
+  const [voidTarget, setVoidTarget] = useState<
+    | { type: "check_in"; id: string; label: string }
+    | { type: "payment"; id: string; label: string }
+    | null
+  >(null);
+  const [voidRequestId, setVoidRequestId] = useState(() => crypto.randomUUID());
+  const [voidReason, setVoidReason] = useState("");
+  const [voidBusy, setVoidBusy] = useState(false);
+  const [voidError, setVoidError] = useState<string | null>(null);
+  const [feedbackMsg, setFeedbackMsg] = useState<string | null>(null);
+
+  const minCustomStart = addDays(todayIso, -30);
+  const maxCustomStart = addDays(todayIso, 30);
+  const selectedRenewPlan =
+    activePlans.find((p) => p.id === renewPlanId) ?? null;
+  const parsedRenewAmount = Number.parseFloat(renewAmount);
+  const renewAmountMismatch =
+    selectedRenewPlan !== null &&
+    !Number.isNaN(parsedRenewAmount) &&
+    parsedRenewAmount > 0 &&
+    Math.abs(parsedRenewAmount - selectedRenewPlan.price_birr) > 0.009;
+  const renewEndDate = selectedRenewPlan
+    ? calculateEndDate(renewStartDate, selectedRenewPlan.duration_days)
+    : null;
 
   const joinedIso = todayInGymTz(timezone, new Date(member.created_at));
   const validCheckInsCount = checkIns.filter(
@@ -158,6 +228,143 @@ export function MemberProfileClient({
   for (const p of payments) {
     if (!paymentByMembership.has(p.membership_id)) {
       paymentByMembership.set(p.membership_id, p);
+    }
+  }
+
+  function openRenewModal() {
+    const plan = activePlans[0] ?? null;
+    if (!plan) return;
+    const dates = calculateRenewalDates({
+      effectiveEndDate,
+      today: todayIso,
+      durationDays: plan.duration_days,
+    });
+    setRenewPlanId(plan.id);
+    setRenewStartDate(dates.startDate);
+    setRenewMethod("cash");
+    setRenewAmount(String(plan.price_birr));
+    setRenewRequestId(crypto.randomUUID());
+    setRenewError(null);
+    setRenewOpen(true);
+  }
+
+  function handleRenewPlanChange(nextPlanId: string) {
+    setRenewPlanId(nextPlanId);
+    const plan = activePlans.find((p) => p.id === nextPlanId);
+    if (plan) {
+      setRenewAmount(String(plan.price_birr));
+      const dates = calculateRenewalDates({
+        effectiveEndDate,
+        today: todayIso,
+        durationDays: plan.duration_days,
+      });
+      setRenewStartDate(dates.startDate);
+    }
+  }
+
+  async function handleRecordRenewal(e: FormEvent) {
+    e.preventDefault();
+    setRenewError(null);
+
+    if (!selectedRenewPlan) {
+      setRenewError("Select an active plan.");
+      return;
+    }
+    if (renewStartDate < minCustomStart || renewStartDate > maxCustomStart) {
+      setRenewError(
+        `Start date must be within 30 days of today (${minCustomStart} to ${maxCustomStart}).`,
+      );
+      return;
+    }
+    if (Number.isNaN(parsedRenewAmount) || parsedRenewAmount <= 0) {
+      setRenewError("Recorded amount must be greater than 0 ETB.");
+      return;
+    }
+
+    setRenewBusy(true);
+    try {
+      const supabase = createClient();
+      const { error } = await supabase.rpc("record_renewal", {
+        p_gym_id: gymId,
+        p_request_id: renewRequestId,
+        p_member_id: member.id,
+        p_plan_id: selectedRenewPlan.id,
+        p_amount_birr: parsedRenewAmount,
+        p_payment_method: renewMethod,
+        p_start_date: renewStartDate,
+      });
+
+      if (error) {
+        setRenewError(error.message);
+        return;
+      }
+
+      setRenewOpen(false);
+      setFeedbackMsg(`Recorded renewal for ${selectedRenewPlan.name}.`);
+      router.refresh();
+    } catch {
+      setRenewError("Unable to record renewal. Please try again.");
+    } finally {
+      setRenewBusy(false);
+    }
+  }
+
+  function openVoidModal(
+    target:
+      | { type: "check_in"; id: string; label: string }
+      | { type: "payment"; id: string; label: string },
+  ) {
+    setVoidTarget(target);
+    setVoidRequestId(crypto.randomUUID());
+    setVoidReason("");
+    setVoidError(null);
+  }
+
+  async function handleConfirmVoid(e: FormEvent) {
+    e.preventDefault();
+    if (!voidTarget) return;
+    const reason = voidReason.trim();
+    if (!reason) {
+      setVoidError("Enter a reason before voiding.");
+      return;
+    }
+
+    setVoidBusy(true);
+    setVoidError(null);
+    try {
+      const supabase = createClient();
+      if (voidTarget.type === "check_in") {
+        const { error } = await supabase.rpc("void_check_in", {
+          p_gym_id: gymId,
+          p_request_id: voidRequestId,
+          p_check_in_id: voidTarget.id,
+          p_reason: reason,
+        });
+        if (error) {
+          setVoidError(error.message);
+          return;
+        }
+        setFeedbackMsg("Check-in voided.");
+      } else {
+        const { error } = await supabase.rpc("void_payment", {
+          p_gym_id: gymId,
+          p_request_id: voidRequestId,
+          p_payment_id: voidTarget.id,
+          p_reason: reason,
+        });
+        if (error) {
+          setVoidError(error.message);
+          return;
+        }
+        setFeedbackMsg("Payment and linked membership voided.");
+      }
+
+      setVoidTarget(null);
+      router.refresh();
+    } catch {
+      setVoidError("Unable to complete void operation.");
+    } finally {
+      setVoidBusy(false);
     }
   }
 
@@ -183,6 +390,15 @@ export function MemberProfileClient({
           {member.full_name} ({member.member_code})
         </span>
       </nav>
+
+      {feedbackMsg && (
+        <div className="no-print rounded-xl bg-[#dcfce7] text-[#15803d] px-4 py-3 text-[13px] font-semibold flex items-center gap-2">
+          <span className="material-symbols-outlined text-[18px]">
+            check_circle
+          </span>
+          <span>{feedbackMsg}</span>
+        </div>
+      )}
 
       {/* Member Identity Banner */}
       <div className="no-print bg-surface-container-lowest rounded-2xl p-6 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-6 relative overflow-hidden">
@@ -232,13 +448,25 @@ export function MemberProfileClient({
           </div>
         </div>
 
-        <div className="flex items-center gap-2 flex-shrink-0">
+        <div className="flex items-center gap-2.5 flex-wrap flex-shrink-0">
+          {activePlans.length > 0 && (
+            <button
+              type="button"
+              onClick={openRenewModal}
+              className="h-11 px-4 rounded-xl bg-primary-container hover:bg-primary text-on-primary font-semibold text-[13px] flex items-center gap-1.5 shadow-sm transition-colors cursor-pointer"
+            >
+              <span className="material-symbols-outlined text-[18px]">
+                autorenew
+              </span>
+              <span>Record renewal</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setPrintOpen(true)}
-            className="h-11 px-4 rounded-xl bg-primary-container hover:bg-primary text-on-primary font-semibold text-[13px] flex items-center gap-1.5 shadow-sm transition-colors cursor-pointer"
+            className="h-11 px-4 rounded-xl bg-surface-container-low hover:bg-surface-container-high text-on-surface font-semibold text-[13px] flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer"
           >
-            <span className="material-symbols-outlined text-[18px]">
+            <span className="material-symbols-outlined text-[18px] text-primary">
               qr_code_2
             </span>
             <span>Print Card</span>
@@ -396,13 +624,14 @@ export function MemberProfileClient({
                   <th className="py-3 px-4">Outcome</th>
                   <th className="py-3 px-4">Status at Scan</th>
                   <th className="py-3 px-4">Record State</th>
+                  <th className="py-3 px-4 text-right">Correction</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-surface-container-low text-[13px]">
                 {checkIns.length === 0 ? (
                   <tr>
                     <td
-                      colSpan={5}
+                      colSpan={6}
                       className="py-8 px-4 text-center text-on-surface-variant"
                     >
                       No check-ins recorded yet.
@@ -417,12 +646,18 @@ export function MemberProfileClient({
                     const localTime = formatTime(ci.checked_in_at, clockStyle, {
                       timezone,
                     });
+                    const withinStaffWindow =
+                      Date.now() - Date.parse(ci.checked_in_at) <= 10 * 60_000;
+                    const canVoid =
+                      ci.status === "valid" && (isOwner || withinStaffWindow);
+
                     return (
                       <tr key={ci.id}>
                         <td className="py-3 px-4">
                           <div className="flex flex-col">
                             <span className="font-semibold text-on-surface">
-                              {formatEthiopianDate(localDate)} &bull; {localTime}
+                              {formatEthiopianDate(localDate)} &bull;{" "}
+                              {localTime}
                             </span>
                             <span className="text-[11px] text-on-surface-variant">
                               {localDate}
@@ -468,6 +703,23 @@ export function MemberProfileClient({
                             </span>
                           )}
                         </td>
+                        <td className="py-3 px-4 text-right">
+                          {canVoid && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                openVoidModal({
+                                  type: "check_in",
+                                  id: ci.id,
+                                  label: `${formatEthiopianDate(localDate)} at ${localTime}`,
+                                })
+                              }
+                              className="px-2.5 py-1 rounded-lg bg-error-container/60 hover:bg-error-container text-on-error-container text-[11px] font-bold cursor-pointer"
+                            >
+                              Void
+                            </button>
+                          )}
+                        </td>
                       </tr>
                     );
                   })
@@ -488,13 +740,14 @@ export function MemberProfileClient({
                   <th className="py-3 px-4">Recorded Payment</th>
                   <th className="py-3 px-4">Method</th>
                   <th className="py-3 px-4">Status</th>
+                  <th className="py-3 px-4 text-right">Correction</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-surface-container-low text-[13px]">
                 {memberships.length === 0 ? (
                   <tr>
                     <td
-                      colSpan={5}
+                      colSpan={6}
                       className="py-8 px-4 text-center text-on-surface-variant"
                     >
                       No memberships recorded yet.
@@ -559,6 +812,23 @@ export function MemberProfileClient({
                             <span className="text-[12px] font-semibold text-[#15803d]">
                               Valid
                             </span>
+                          )}
+                        </td>
+                        <td className="py-3 px-4 text-right">
+                          {payment && payment.status === "valid" && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                openVoidModal({
+                                  type: "payment",
+                                  id: payment.id,
+                                  label: `${ms.plan_name} — ${payment.amount_birr} ETB`,
+                                })
+                              }
+                              className="px-2.5 py-1 rounded-lg bg-error-container/60 hover:bg-error-container text-on-error-container text-[11px] font-bold cursor-pointer"
+                            >
+                              Void Payment
+                            </button>
                           )}
                         </td>
                       </tr>
@@ -626,6 +896,243 @@ export function MemberProfileClient({
           </div>
         )}
       </div>
+
+      {/* Record Renewal Modal */}
+      {renewOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="no-print fixed inset-0 z-50 flex items-center justify-center p-4 bg-inverse-surface/40 backdrop-blur-xs"
+        >
+          <div className="w-full max-w-lg bg-surface-container-lowest rounded-2xl shadow-xl p-6 flex flex-col gap-5 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between">
+              <div>
+                <h2 className="text-[20px] font-bold text-on-surface">
+                  Record renewal
+                </h2>
+                <p className="text-[12px] text-on-surface-variant">
+                  {member.full_name} ({member.member_code})
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setRenewOpen(false)}
+                className="w-8 h-8 rounded-lg hover:bg-surface-container-high flex items-center justify-center text-on-surface-variant cursor-pointer"
+              >
+                <span className="material-symbols-outlined text-[20px]">
+                  close
+                </span>
+              </button>
+            </div>
+
+            {renewError && (
+              <div
+                role="alert"
+                className="rounded-xl bg-error-container text-on-error-container px-4 py-3 text-[13px] font-semibold"
+              >
+                {renewError}
+              </div>
+            )}
+
+            <form onSubmit={handleRecordRenewal} className="flex flex-col gap-4">
+              <div className="flex flex-col gap-1.5">
+                <label
+                  htmlFor="renew-plan"
+                  className="text-[12px] font-semibold uppercase tracking-wider text-on-surface-variant"
+                >
+                  Plan
+                </label>
+                <select
+                  id="renew-plan"
+                  value={renewPlanId}
+                  onChange={(e) => handleRenewPlanChange(e.target.value)}
+                  className="w-full h-[50px] px-4 rounded-xl bg-surface-container-low text-on-surface font-semibold text-[14px] border border-outline-variant/50 focus:outline-none focus:border-primary"
+                >
+                  {activePlans.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name} —{" "}
+                      {p.price_birr.toLocaleString("en-US", {
+                        maximumFractionDigits: 2,
+                      })}{" "}
+                      ETB ({p.duration_days}d)
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <EthiopianDatePicker
+                idPrefix="renew-start"
+                label="Start Date (Ethiopian)"
+                value={renewStartDate}
+                minDate={minCustomStart}
+                maxDate={maxCustomStart}
+                onChange={setRenewStartDate}
+              />
+
+              {renewEndDate && (
+                <div className="bg-surface-container-low rounded-xl px-3.5 py-2.5 text-[12px] text-on-surface-variant">
+                  New expiry:{" "}
+                  <strong className="text-on-surface">
+                    {formatEthiopianDate(renewEndDate)}
+                  </strong>{" "}
+                  ({renewEndDate})
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="flex flex-col gap-1.5">
+                  <label
+                    htmlFor="renew-method"
+                    className="text-[12px] font-semibold uppercase tracking-wider text-on-surface-variant"
+                  >
+                    Payment Method
+                  </label>
+                  <select
+                    id="renew-method"
+                    value={renewMethod}
+                    onChange={(e) =>
+                      setRenewMethod(e.target.value as PaymentMethod)
+                    }
+                    className="w-full h-[50px] px-4 rounded-xl bg-surface-container-low text-on-surface font-semibold text-[14px] border border-outline-variant/50 focus:outline-none focus:border-primary"
+                  >
+                    <option value="cash">Cash</option>
+                    <option value="mobile_money">Mobile Money</option>
+                    <option value="bank_transfer">Bank Transfer</option>
+                  </select>
+                  <span className="text-[11px] text-on-surface-variant">
+                    Record how the gym received the payment
+                  </span>
+                </div>
+
+                <div className="flex flex-col gap-1.5">
+                  <label
+                    htmlFor="renew-amount"
+                    className="text-[12px] font-semibold uppercase tracking-wider text-on-surface-variant"
+                  >
+                    Amount (ETB)
+                  </label>
+                  <input
+                    id="renew-amount"
+                    type="number"
+                    min="0.01"
+                    step="0.01"
+                    required
+                    value={renewAmount}
+                    onChange={(e) => setRenewAmount(e.target.value)}
+                    className="w-full h-[50px] px-4 rounded-xl bg-surface-container-low text-on-surface font-semibold text-[14px] border border-outline-variant/50 focus:outline-none focus:border-primary"
+                  />
+                </div>
+              </div>
+
+              {renewAmountMismatch && selectedRenewPlan && (
+                <div className="rounded-xl bg-[#fef3c7] text-[#b45309] px-3.5 py-2.5 text-[12px] font-semibold">
+                  Amount differs from plan price (
+                  {selectedRenewPlan.price_birr} ETB). Both recorded and
+                  expected amounts will be stored.
+                </div>
+              )}
+
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setRenewOpen(false)}
+                  className="h-11 px-4 rounded-xl bg-surface-container-high text-on-surface font-semibold text-[13px] cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={renewBusy}
+                  className="h-11 px-5 rounded-xl bg-primary-container hover:bg-primary text-on-primary font-semibold text-[13px] disabled:opacity-60 cursor-pointer"
+                >
+                  {renewBusy ? "Saving..." : "Confirm Renewal"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Void Confirmation Modal */}
+      {voidTarget && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="no-print fixed inset-0 z-50 flex items-center justify-center p-4 bg-inverse-surface/40 backdrop-blur-xs"
+        >
+          <div className="w-full max-w-md bg-surface-container-lowest rounded-2xl shadow-xl p-6 flex flex-col gap-4">
+            <div className="flex items-center justify-between">
+              <h2 className="text-[18px] font-bold text-on-surface">
+                {voidTarget.type === "check_in"
+                  ? "Void Check-In"
+                  : "Void Payment"}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setVoidTarget(null)}
+                className="w-8 h-8 rounded-lg hover:bg-surface-container-high flex items-center justify-center text-on-surface-variant cursor-pointer"
+              >
+                <span className="material-symbols-outlined text-[20px]">
+                  close
+                </span>
+              </button>
+            </div>
+
+            <p className="text-[13px] text-on-surface-variant">
+              {voidTarget.type === "payment"
+                ? `Voiding "${voidTarget.label}" will also void the linked membership.`
+                : `Void check-in from ${voidTarget.label}.`}
+            </p>
+
+            {voidError && (
+              <div
+                role="alert"
+                className="rounded-xl bg-error-container text-on-error-container px-4 py-3 text-[13px] font-semibold"
+              >
+                {voidError}
+              </div>
+            )}
+
+            <form onSubmit={handleConfirmVoid} className="flex flex-col gap-4">
+              <div className="flex flex-col gap-1.5">
+                <label
+                  htmlFor="void-reason"
+                  className="text-[12px] font-semibold uppercase tracking-wider text-on-surface-variant"
+                >
+                  Reason (Required)
+                </label>
+                <input
+                  id="void-reason"
+                  type="text"
+                  autoFocus
+                  required
+                  value={voidReason}
+                  onChange={(e) => setVoidReason(e.target.value)}
+                  placeholder="Enter reason for voiding"
+                  className="w-full h-[48px] px-4 rounded-xl bg-surface-container-low text-on-surface font-semibold text-[14px] border border-outline-variant/50 focus:outline-none focus:border-primary"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setVoidTarget(null)}
+                  className="h-10 px-4 rounded-xl bg-surface-container-high text-on-surface font-semibold text-[13px] cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={voidBusy}
+                  className="h-10 px-4 rounded-xl bg-error text-on-error font-semibold text-[13px] disabled:opacity-60 cursor-pointer"
+                >
+                  {voidBusy ? "Voiding..." : "Confirm Void"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* Printable QR Card Modal */}
       {printOpen && (

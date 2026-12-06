@@ -9,6 +9,7 @@ import {
   type FormEvent,
 } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import {
   MEMBER_CODE_REGEX,
   calculateMembershipStatus,
@@ -81,6 +82,7 @@ type PanelState =
   | { kind: "idle" }
   | {
       kind: "green" | "orange";
+      memberId: string;
       memberName: string;
       memberCode: string;
       phone: string;
@@ -570,6 +572,7 @@ export function CheckInClient({
       playBeep(isWarning ? "warning" : "success", muted);
       setPanel({
         kind: isWarning ? "orange" : "green",
+        memberId: member.id,
         memberName: member.full_name,
         memberCode: member.member_code,
         phone: member.phone,
@@ -757,6 +760,7 @@ export function CheckInClient({
         playBeep(isWarning ? "warning" : "success", muted);
         setPanel({
           kind: isWarning ? "orange" : "green",
+          memberId: member.id,
           memberName: member.full_name,
           memberCode: member.member_code,
           phone: member.phone ?? "",
@@ -1149,9 +1153,20 @@ export function CheckInClient({
                       &bull; {panel.phone}
                     </p>
                     {panel.kind === "orange" && (
-                      <p className="text-[13px] font-bold text-[#b45309] pt-1">
-                        Remind member to renew at the front desk.
-                      </p>
+                      <div className="flex items-center gap-3 pt-2 flex-wrap">
+                        <p className="text-[13px] font-bold text-[#b45309]">
+                          Remind member to renew at the front desk.
+                        </p>
+                        <Link
+                          href={`/members/${panel.memberId}?renew=1`}
+                          className="h-9 px-3.5 rounded-lg bg-primary-container hover:bg-primary text-on-primary text-[12px] font-bold inline-flex items-center gap-1"
+                        >
+                          <span className="material-symbols-outlined text-[16px]">
+                            autorenew
+                          </span>
+                          <span>Record renewal</span>
+                        </Link>
+                      </div>
                     )}
                   </div>
                 </div>
@@ -1254,6 +1269,15 @@ export function CheckInClient({
 
               {!overrideOpen && (
                 <div className="mt-6 pt-4 flex items-center gap-3 flex-wrap">
+                  <Link
+                    href={`/members/${panel.memberId}?renew=1`}
+                    className="h-11 px-5 rounded-xl bg-primary-container hover:bg-primary text-on-primary font-bold text-[13px] inline-flex items-center gap-1.5"
+                  >
+                    <span className="material-symbols-outlined text-[18px]">
+                      autorenew
+                    </span>
+                    <span>Record renewal</span>
+                  </Link>
                   <button
                     type="button"
                     disabled={busy}

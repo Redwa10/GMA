@@ -17,10 +17,13 @@ import {
 
 export default async function MemberProfilePage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ renew?: string }>;
 }) {
-  const { id } = await params;
+  const [{ id }, query] = await Promise.all([params, searchParams]);
+  const initialOpenRenew = query.renew === "1";
   const { activeMembership } = await getGymContext();
 
   if (!activeMembership) {
@@ -52,6 +55,7 @@ export default async function MemberProfilePage({
     { data: membershipRows, error: membershipsError },
     { data: paymentRows, error: paymentsError },
     { data: checkInRows, error: checkInsError },
+    { data: activePlanRows, error: activePlansError },
   ] = await Promise.all([
     supabase
       .from("memberships")
@@ -77,6 +81,12 @@ export default async function MemberProfilePage({
       .eq("gym_id", gymId)
       .eq("member_id", memberRow.id)
       .order("checked_in_at", { ascending: false }),
+    supabase
+      .from("plans")
+      .select("id, name, duration_days, price_birr")
+      .eq("gym_id", gymId)
+      .eq("is_active", true)
+      .order("created_at", { ascending: true }),
   ]);
 
   if (membershipsError) {
@@ -87,6 +97,9 @@ export default async function MemberProfilePage({
   }
   if (checkInsError) {
     throw new Error(`Failed to load check-ins: ${checkInsError.message}`);
+  }
+  if (activePlansError) {
+    throw new Error(`Failed to load active plans: ${activePlansError.message}`);
   }
 
   const memberships: ProfileMembershipRow[] = (membershipRows ?? []).map(
@@ -169,12 +182,21 @@ export default async function MemberProfilePage({
   const latestValid = memberships.find((ms) => ms.status === "valid");
   const currentPlanName = (latestValid ?? memberships[0])?.plan_name ?? null;
 
+  const activePlans = (activePlanRows ?? []).map((p) => ({
+    id: p.id,
+    name: p.name,
+    duration_days: p.duration_days,
+    price_birr: Number(p.price_birr),
+  }));
+
   return (
     <MemberProfileClient
+      gymId={gymId}
       gymName={gym.name}
       gymLogoUrl={gym.logo_url}
       timezone={timezone}
       clockStyle={gym.clock_style}
+      todayIso={todayIso}
       isOwner={isOwner}
       member={{
         id: memberRow.id,
@@ -188,6 +210,8 @@ export default async function MemberProfilePage({
       isLastDay={statusResult.isLastDay}
       effectiveEndDate={effectiveEndDate}
       currentPlanName={currentPlanName}
+      activePlans={activePlans}
+      initialOpenRenew={initialOpenRenew}
       memberships={memberships}
       payments={payments}
       checkIns={checkIns}
