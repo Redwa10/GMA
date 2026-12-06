@@ -1,6 +1,5 @@
-const CACHE_NAME = "gympass-web-shell-v1";
+const CACHE_NAME = "gympass-web-shell-v2";
 const SHELL_ASSETS = [
-  "/manifest.webmanifest",
   "/icons/icon-192.png",
   "/icons/icon-512.png",
 ];
@@ -35,20 +34,20 @@ self.addEventListener("fetch", (event) => {
 
   const url = new URL(req.url);
 
-  // Never cache Supabase or cross-origin API requests
+  // Never cache Supabase, API routes (including /api/pwa-icon), or /manifest.webmanifest
   if (
     url.origin !== self.location.origin ||
     url.pathname.startsWith("/api/") ||
+    url.pathname === "/manifest.webmanifest" ||
     url.hostname.includes("supabase")
   ) {
     return;
   }
 
-  // Cache-first for static Next.js build assets and PWA icons/manifest
+  // Cache-first for static Next.js build assets and default fallback icons
   if (
     url.pathname.startsWith("/_next/static/") ||
-    url.pathname.startsWith("/icons/") ||
-    url.pathname === "/manifest.webmanifest"
+    url.pathname.startsWith("/icons/")
   ) {
     event.respondWith(
       caches.match(req).then((cached) => {
