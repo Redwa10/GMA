@@ -1,6 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react";
 import { useRouter } from "next/navigation";
 import {
   MEMBER_CODE_REGEX,
@@ -23,11 +30,30 @@ export const AUTO_RESET_SECONDS = 2.5;
 /** ASSUMPTION A13: Unresolved Red (expired) screen timeout before recording denied. */
 export const CHECKIN_EXPIRED_TIMEOUT_SECONDS = 20;
 
-export interface CheckInSearchMember {
+/** ASSUMPTION A16: Interval to retry flushing queued offline check-ins when online. */
+export const OFFLINE_FLUSH_INTERVAL_MS = 15_000;
+
+export interface CachedMemberSnapshot {
   id: string;
   full_name: string;
   member_code: string;
   phone: string;
+  effective_end_date: string | null;
+  plan_name: string | null;
+}
+
+export interface QueuedCheckIn {
+  client_id: string;
+  gym_id: string;
+  member_code: string;
+  member_name: string;
+  checked_in_at: string;
+  device_now: string;
+  source: "usb_scanner" | "manual";
+  outcome: "admitted" | "override" | "denied";
+  override_reason: string | null;
+  client_status: MemberAccessStatus;
+  days_left_at_scan: number | null;
 }
 
 export interface RecentScanItem {
@@ -46,9 +72,8 @@ interface CheckInClientProps {
   timezone: string;
   clockStyle: "standard" | "ethiopian";
   expiringThresholdDays: number;
-  graceDays: number;
   duplicateWindowMins: number;
-  searchableMembers: CheckInSearchMember[];
+  cachedMembers: CachedMemberSnapshot[];
   initialRecentScans: RecentScanItem[];
 }
 
@@ -87,7 +112,10 @@ type PanelState =
       scannedCode: string;
     };
 
-function playBeep(kind: "success" | "warning" | "error" | "info", muted: boolean) {
+function playBeep(
+  kind: "success" | "warning" | "error" | "info",
+  muted: boolean,
+) {
   if (muted || typeof window === "undefined") return;
   try {
     const AudioCtx =
@@ -132,8 +160,20 @@ function playBeep(kind: "success" | "warning" | "error" | "info", muted: boolean
       void ctx.close();
     };
   } catch {
-    // Ignore audio context errors on restricted browsers
+    // Ignore audio context errors
   }
+}
+
+function isLikelyNetworkError(err: unknown): boolean {
+  if (typeof navigator !== "undefined" && !navigator.onLine) return true;
+  if (!(err instanceof Error)) return false;
+  const msg = err.message.toLowerCase();
+  return (
+    err instanceof TypeError ||
+    msg.includes("failed to fetch") ||
+    msg.includes("network") ||
+    msg.includes("fetch")
+  );
 }
 
 export function CheckInClient({
@@ -142,12 +182,19 @@ export function CheckInClient({
   timezone,
   clockStyle,
   expiringThresholdDays,
-  graceDays,
   duplicateWindowMins,
-  searchableMembers,
+  cachedMembers,
   initialRecentScans,
 }: CheckInClientProps) {
   const router = useRouter();
+  const cacheStorageKey = `gympass_checkin_cache_${gymId}`;
+  const queueStorageKey = `gympass_checkin_queue_${gymId}`;
+
+  const [snapshot, setSnapshot] =
+    useState<CachedMemberSnapshot[]>(cachedMembers);
+  const [queue, setQueue] = useState<QueuedCheckIn[]>([]);
+  const [flushing, setFlushing] = useState(false);
+
   const [panel, setPanel] = useState<PanelState>({ kind: "idle" });
   const [recentScans, setRecentScans] =
     useState<RecentScanItem[]>(initialRecentScans);
@@ -162,26 +209,135 @@ export function CheckInClient({
     CHECKIN_EXPIRED_TIMEOUT_SECONDS,
   );
 
-  // Burst detection refs
+  // Burst detection & concurrency refs
   const burstBufferRef = useRef("");
   const lastKeyTimeRef = useRef(0);
   const processingRef = useRef(false);
+  const flushingRef = useRef(false);
 
+  // Sync member snapshot to localStorage when online, or hydrate from localStorage
+  useEffect(() => {
+    try {
+      if (cachedMembers.length > 0) {
+        localStorage.setItem(cacheStorageKey, JSON.stringify(cachedMembers));
+        setSnapshot(cachedMembers);
+      } else {
+        const raw = localStorage.getItem(cacheStorageKey);
+        if (raw) {
+          setSnapshot(JSON.parse(raw) as CachedMemberSnapshot[]);
+        }
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }, [cacheStorageKey, cachedMembers]);
+
+  // Hydrate offline queue from localStorage
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(queueStorageKey);
+      if (raw) {
+        setQueue(JSON.parse(raw) as QueuedCheckIn[]);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }, [queueStorageKey]);
+
+  const persistQueue = useCallback(
+    (next: QueuedCheckIn[]) => {
+      setQueue(next);
+      try {
+        localStorage.setItem(queueStorageKey, JSON.stringify(next));
+      } catch {
+        // Ignore storage errors
+      }
+    },
+    [queueStorageKey],
+  );
+
+  const pushRecentScan = useCallback((item: RecentScanItem) => {
+    setRecentScans((prev) => [item, ...prev].slice(0, 5));
+  }, []);
+
+  const flushQueue = useCallback(async () => {
+    if (
+      flushingRef.current ||
+      queue.length === 0 ||
+      (typeof navigator !== "undefined" && !navigator.onLine)
+    ) {
+      return;
+    }
+
+    flushingRef.current = true;
+    setFlushing(true);
+
+    try {
+      const supabase = createClient();
+      const remaining = [...queue];
+      let flushedCount = 0;
+
+      while (remaining.length > 0) {
+        const item = remaining[0]!;
+        const { error } = await supabase.rpc("record_check_in", {
+          p_gym_id: item.gym_id,
+          p_client_id: item.client_id,
+          p_member_code: item.member_code,
+          p_checked_in_at: item.checked_in_at,
+          p_device_now: item.device_now,
+          p_source: item.source,
+          p_section: null,
+          p_outcome: item.outcome,
+          p_override_reason: item.override_reason,
+          p_client_status: item.client_status,
+          p_device_id: "web-checkin-offline",
+        });
+
+        if (error) {
+          break;
+        }
+
+        remaining.shift();
+        flushedCount += 1;
+      }
+
+      if (flushedCount > 0) {
+        persistQueue(remaining);
+        router.refresh();
+      }
+    } catch {
+      // Keep remaining items in queue for next retry
+    } finally {
+      flushingRef.current = false;
+      setFlushing(false);
+    }
+  }, [persistQueue, queue, router]);
+
+  // Network listeners + periodic auto-flush
   useEffect(() => {
     setIsOnline(navigator.onLine);
-    const onOnline = () => setIsOnline(true);
+    const onOnline = () => {
+      setIsOnline(true);
+      void flushQueue();
+    };
     const onOffline = () => setIsOnline(false);
+
     window.addEventListener("online", onOnline);
     window.addEventListener("offline", onOffline);
     return () => {
       window.removeEventListener("online", onOnline);
       window.removeEventListener("offline", onOffline);
     };
-  }, []);
+  }, [flushQueue]);
 
-  const pushRecentScan = useCallback((item: RecentScanItem) => {
-    setRecentScans((prev) => [item, ...prev].slice(0, 5));
-  }, []);
+  useEffect(() => {
+    if (!isOnline || queue.length === 0) return;
+    void flushQueue();
+    const timer = setInterval(() => {
+      void flushQueue();
+    }, OFFLINE_FLUSH_INTERVAL_MS);
+    return () => clearInterval(timer);
+  }, [flushQueue, isOnline, queue.length]);
 
   const resetToIdle = useCallback(() => {
     setPanel({ kind: "idle" });
@@ -189,6 +345,52 @@ export function CheckInClient({
     setOverrideReason("");
     setErrorMsg(null);
   }, []);
+
+  const enqueueOfflineScan = useCallback(
+    (item: QueuedCheckIn) => {
+      const next = [...queue, item];
+      persistQueue(next);
+      pushRecentScan({
+        id: item.client_id,
+        member_name: item.member_name,
+        member_code: item.member_code,
+        outcome: item.outcome,
+        status_at_scan: item.client_status,
+        days_left_at_scan: item.days_left_at_scan,
+        checked_in_at: item.checked_in_at,
+      });
+    },
+    [persistQueue, pushRecentScan, queue],
+  );
+
+  const findLocalDuplicateAt = useCallback(
+    (memberCode: string, nowMs: number): string | null => {
+      const cutoffMs = nowMs - duplicateWindowMins * 60_000;
+      const matchingTimes: number[] = [];
+
+      for (const q of queue) {
+        if (q.member_code === memberCode && q.outcome !== "denied") {
+          const ts = Date.parse(q.checked_in_at);
+          if (!Number.isNaN(ts) && ts >= cutoffMs && ts <= nowMs) {
+            matchingTimes.push(ts);
+          }
+        }
+      }
+
+      for (const r of recentScans) {
+        if (r.member_code === memberCode && r.outcome !== "denied") {
+          const ts = Date.parse(r.checked_in_at);
+          if (!Number.isNaN(ts) && ts >= cutoffMs && ts <= nowMs) {
+            matchingTimes.push(ts);
+          }
+        }
+      }
+
+      if (matchingTimes.length === 0) return null;
+      return new Date(Math.max(...matchingTimes)).toISOString();
+    },
+    [duplicateWindowMins, queue, recentScans],
+  );
 
   const submitCheckInRpc = useCallback(
     async (params: {
@@ -198,66 +400,201 @@ export function CheckInClient({
       outcome: "admitted" | "override" | "denied";
       overrideReason?: string;
       clientStatus: MemberAccessStatus;
+      daysLeftAtScan: number | null;
     }) => {
-      const supabase = createClient();
       const nowIso = new Date().toISOString();
       const clientId = crypto.randomUUID();
 
-      const { data, error } = await supabase.rpc("record_check_in", {
-        p_gym_id: gymId,
-        p_client_id: clientId,
-        p_member_code: params.memberCode,
-        p_checked_in_at: nowIso,
-        p_device_now: nowIso,
-        p_source: params.source,
-        p_section: null,
-        p_outcome: params.outcome,
-        p_override_reason: params.overrideReason ?? null,
-        p_client_status: params.clientStatus,
-        p_device_id: "web-checkin",
+      if (typeof navigator !== "undefined" && !navigator.onLine) {
+        setIsOnline(false);
+        enqueueOfflineScan({
+          client_id: clientId,
+          gym_id: gymId,
+          member_code: params.memberCode,
+          member_name: params.memberName,
+          checked_in_at: nowIso,
+          device_now: nowIso,
+          source: params.source,
+          outcome: params.outcome,
+          override_reason: params.overrideReason ?? null,
+          client_status: params.clientStatus,
+          days_left_at_scan: params.daysLeftAtScan,
+        });
+        return {
+          result: "recorded" as const,
+          check_in_id: clientId,
+          status_at_scan: params.clientStatus,
+          days_left_at_scan: params.daysLeftAtScan,
+          checked_in_at: nowIso,
+        };
+      }
+
+      try {
+        const supabase = createClient();
+        const { data, error } = await supabase.rpc("record_check_in", {
+          p_gym_id: gymId,
+          p_client_id: clientId,
+          p_member_code: params.memberCode,
+          p_checked_in_at: nowIso,
+          p_device_now: nowIso,
+          p_source: params.source,
+          p_section: null,
+          p_outcome: params.outcome,
+          p_override_reason: params.overrideReason ?? null,
+          p_client_status: params.clientStatus,
+          p_device_id: "web-checkin",
+        });
+
+        if (error) {
+          throw new Error(error.message);
+        }
+
+        const res = data as {
+          result: "recorded" | "duplicate" | "unknown" | "rejected";
+          check_in_id?: string;
+          status_at_scan?: MemberAccessStatus;
+          days_left_at_scan?: number | null;
+          checked_in_at?: string;
+        };
+
+        if (res.result === "recorded") {
+          pushRecentScan({
+            id: res.check_in_id ?? clientId,
+            member_name: params.memberName,
+            member_code: params.memberCode,
+            outcome: params.outcome,
+            status_at_scan: res.status_at_scan ?? params.clientStatus,
+            days_left_at_scan: res.days_left_at_scan ?? null,
+            checked_in_at: res.checked_in_at ?? nowIso,
+          });
+          router.refresh();
+        }
+
+        return res;
+      } catch (err) {
+        if (isLikelyNetworkError(err)) {
+          setIsOnline(false);
+          enqueueOfflineScan({
+            client_id: clientId,
+            gym_id: gymId,
+            member_code: params.memberCode,
+            member_name: params.memberName,
+            checked_in_at: nowIso,
+            device_now: nowIso,
+            source: params.source,
+            outcome: params.outcome,
+            override_reason: params.overrideReason ?? null,
+            client_status: params.clientStatus,
+            days_left_at_scan: params.daysLeftAtScan,
+          });
+          return {
+            result: "recorded" as const,
+            check_in_id: clientId,
+            status_at_scan: params.clientStatus,
+            days_left_at_scan: params.daysLeftAtScan,
+            checked_in_at: nowIso,
+          };
+        }
+        throw err;
+      }
+    },
+    [enqueueOfflineScan, gymId, pushRecentScan, router],
+  );
+
+  const evaluateOffline = useCallback(
+    (code: string, source: "usb_scanner" | "manual") => {
+      const member = snapshot.find((m) => m.member_code === code);
+      if (!member) {
+        playBeep("info", muted);
+        setPanel({ kind: "gray", scannedCode: code });
+        return;
+      }
+
+      const todayIso = todayInGymTz(timezone);
+      const statusRes = calculateMembershipStatus({
+        effectiveEndDate: member.effective_end_date,
+        today: todayIso,
+        expiringThresholdDays,
+        graceDays: 0,
       });
 
-      if (error) {
-        throw new Error(error.message);
+      const nowMs = Date.now();
+      const nowIso = new Date(nowMs).toISOString();
+
+      if (statusRes.status !== "expired") {
+        const dupAt = findLocalDuplicateAt(member.member_code, nowMs);
+        if (dupAt) {
+          playBeep("info", muted);
+          setPanel({
+            kind: "blue",
+            memberName: member.full_name,
+            memberCode: member.member_code,
+            duplicateAt: dupAt,
+          });
+          return;
+        }
       }
 
-      const res = data as {
-        result: "recorded" | "duplicate" | "unknown" | "rejected";
-        check_in_id?: string;
-        status_at_scan?: MemberAccessStatus;
-        days_left_at_scan?: number | null;
-        checked_in_at?: string;
-      };
-
-      if (res.result === "recorded") {
-        pushRecentScan({
-          id: res.check_in_id ?? clientId,
-          member_name: params.memberName,
-          member_code: params.memberCode,
-          outcome: params.outcome,
-          status_at_scan: res.status_at_scan ?? params.clientStatus,
-          days_left_at_scan: res.days_left_at_scan ?? null,
-          checked_in_at: res.checked_in_at ?? nowIso,
+      if (statusRes.status === "expired") {
+        playBeep("error", muted);
+        setRedCountdown(CHECKIN_EXPIRED_TIMEOUT_SECONDS);
+        setPanel({
+          kind: "red",
+          memberId: member.id,
+          memberName: member.full_name,
+          memberCode: member.member_code,
+          phone: member.phone,
+          planName: member.plan_name,
+          effectiveEndDate: member.effective_end_date,
+          daysLeft: statusRes.daysLeft,
+          source,
         });
-        router.refresh();
+        return;
       }
 
-      return res;
+      enqueueOfflineScan({
+        client_id: crypto.randomUUID(),
+        gym_id: gymId,
+        member_code: member.member_code,
+        member_name: member.full_name,
+        checked_in_at: nowIso,
+        device_now: nowIso,
+        source,
+        outcome: "admitted",
+        override_reason: null,
+        client_status: statusRes.status,
+        days_left_at_scan: statusRes.daysLeft,
+      });
+
+      const isWarning = statusRes.status === "expiring";
+      playBeep(isWarning ? "warning" : "success", muted);
+      setPanel({
+        kind: isWarning ? "orange" : "green",
+        memberName: member.full_name,
+        memberCode: member.member_code,
+        phone: member.phone,
+        planName: member.plan_name,
+        effectiveEndDate: member.effective_end_date,
+        daysLeft: statusRes.daysLeft,
+        isLastDay: statusRes.isLastDay,
+        checkedInAt: nowIso,
+      });
     },
-    [gymId, pushRecentScan, router],
+    [
+      enqueueOfflineScan,
+      expiringThresholdDays,
+      findLocalDuplicateAt,
+      gymId,
+      muted,
+      snapshot,
+      timezone,
+    ],
   );
 
   const evaluateCode = useCallback(
     async (rawCode: string, source: "usb_scanner" | "manual") => {
       const code = rawCode.trim().toUpperCase();
       if (!code || processingRef.current) return;
-
-      if (!navigator.onLine) {
-        setIsOnline(false);
-        setErrorMsg("No connection — /checkin requires an internet connection.");
-        playBeep("error", muted);
-        return;
-      }
 
       processingRef.current = true;
       setBusy(true);
@@ -266,6 +603,12 @@ export function CheckInClient({
       setOverrideReason("");
 
       try {
+        if (!navigator.onLine) {
+          setIsOnline(false);
+          evaluateOffline(code, source);
+          return;
+        }
+
         const supabase = createClient();
         const { data: member, error: memberError } = await supabase
           .from("members")
@@ -285,30 +628,32 @@ export function CheckInClient({
           return;
         }
 
-        const [{ data: msRows, error: msError }, { data: recentRows, error: ciError }] =
-          await Promise.all([
-            supabase
-              .from("memberships")
-              .select("end_date, status, plan:plans(name)")
-              .eq("gym_id", gymId)
-              .eq("member_id", member.id)
-              .order("end_date", { ascending: false }),
-            supabase
-              .from("check_ins")
-              .select("checked_in_at")
-              .eq("gym_id", gymId)
-              .eq("member_id", member.id)
-              .eq("status", "valid")
-              .in("outcome", ["admitted", "override"])
-              .gte(
-                "checked_in_at",
-                new Date(
-                  Date.now() - duplicateWindowMins * 60_000,
-                ).toISOString(),
-              )
-              .order("checked_in_at", { ascending: false })
-              .limit(1),
-          ]);
+        const [
+          { data: msRows, error: msError },
+          { data: recentRows, error: ciError },
+        ] = await Promise.all([
+          supabase
+            .from("memberships")
+            .select("end_date, status, plan:plans(name)")
+            .eq("gym_id", gymId)
+            .eq("member_id", member.id)
+            .order("end_date", { ascending: false }),
+          supabase
+            .from("check_ins")
+            .select("checked_in_at")
+            .eq("gym_id", gymId)
+            .eq("member_id", member.id)
+            .eq("status", "valid")
+            .in("outcome", ["admitted", "override"])
+            .gte(
+              "checked_in_at",
+              new Date(
+                Date.now() - duplicateWindowMins * 60_000,
+              ).toISOString(),
+            )
+            .order("checked_in_at", { ascending: false })
+            .limit(1),
+        ]);
 
         if (msError) throw new Error(msError.message);
         if (ciError) throw new Error(ciError.message);
@@ -323,7 +668,7 @@ export function CheckInClient({
           effectiveEndDate,
           today: todayIso,
           expiringThresholdDays,
-          graceDays,
+          graceDays: 0,
         });
 
         const latestValidMs = (msRows ?? []).find((r) => r.status === "valid");
@@ -336,7 +681,6 @@ export function CheckInClient({
           ? (rawPlan[0]?.name ?? null)
           : (rawPlan?.name ?? null);
 
-        // Check duplicate window first for non-expired members
         const latestCi = recentRows?.[0]?.checked_in_at;
         if (statusRes.status !== "expired" && latestCi) {
           playBeep("info", muted);
@@ -349,7 +693,6 @@ export function CheckInClient({
           return;
         }
 
-        // Expired member: show Red panel and wait for Allow once / Cancel / 20s timeout
         if (statusRes.status === "expired") {
           playBeep("error", muted);
           setRedCountdown(CHECKIN_EXPIRED_TIMEOUT_SECONDS);
@@ -367,13 +710,13 @@ export function CheckInClient({
           return;
         }
 
-        // Active, expiring, or grace -> record admitted immediately
         const rpcRes = await submitCheckInRpc({
           memberCode: member.member_code,
           memberName: member.full_name,
           source,
           outcome: "admitted",
           clientStatus: statusRes.status,
+          daysLeftAtScan: statusRes.daysLeft,
         });
 
         if (rpcRes.result === "duplicate") {
@@ -410,8 +753,7 @@ export function CheckInClient({
           return;
         }
 
-        const isWarning =
-          statusRes.status === "expiring" || statusRes.status === "grace";
+        const isWarning = statusRes.status === "expiring";
         playBeep(isWarning ? "warning" : "success", muted);
         setPanel({
           kind: isWarning ? "orange" : "green",
@@ -425,8 +767,10 @@ export function CheckInClient({
           checkedInAt: rpcRes.checked_in_at ?? new Date().toISOString(),
         });
       } catch (err) {
-        if (!navigator.onLine) {
+        if (isLikelyNetworkError(err)) {
           setIsOnline(false);
+          evaluateOffline(code, source);
+          return;
         }
         setErrorMsg(
           err instanceof Error ? err.message : "Unable to process check-in.",
@@ -439,8 +783,8 @@ export function CheckInClient({
     },
     [
       duplicateWindowMins,
+      evaluateOffline,
       expiringThresholdDays,
-      graceDays,
       gymId,
       muted,
       submitCheckInRpc,
@@ -527,6 +871,7 @@ export function CheckInClient({
         source: panel.source,
         outcome: "denied",
         clientStatus: "expired",
+        daysLeftAtScan: panel.daysLeft,
       });
       resetToIdle();
     } catch (err) {
@@ -578,6 +923,7 @@ export function CheckInClient({
         outcome: "override",
         overrideReason: reason,
         clientStatus: "expired",
+        daysLeftAtScan: panel.daysLeft,
       });
       playBeep("warning", muted);
       resetToIdle();
@@ -610,7 +956,7 @@ export function CheckInClient({
     const q = manualInput.trim().toLowerCase();
     if (!q) return [];
     const qDigits = q.replace(/\D/g, "");
-    return searchableMembers
+    return snapshot
       .filter(
         (m) =>
           m.full_name.toLowerCase().includes(q) ||
@@ -618,7 +964,7 @@ export function CheckInClient({
           (qDigits.length >= 3 && m.phone.replace(/\D/g, "").includes(qDigits)),
       )
       .slice(0, 5);
-  }, [manualInput, searchableMembers]);
+  }, [manualInput, snapshot]);
 
   return (
     <div className="flex flex-col w-full p-4 sm:p-6 gap-6 max-w-7xl mx-auto">
@@ -629,12 +975,12 @@ export function CheckInClient({
             <span className="relative flex h-2.5 w-2.5">
               <span
                 className={`absolute inline-flex h-full w-full rounded-full opacity-75 ${
-                  isOnline ? "bg-[#16a34a] animate-ping" : "bg-error"
+                  isOnline ? "bg-[#16a34a] animate-ping" : "bg-[#f59e0b]"
                 }`}
               />
               <span
                 className={`relative inline-flex rounded-full h-2.5 w-2.5 ${
-                  isOnline ? "bg-[#16a34a]" : "bg-error"
+                  isOnline ? "bg-[#16a34a]" : "bg-[#f59e0b]"
                 }`}
               />
             </span>
@@ -644,8 +990,8 @@ export function CheckInClient({
               </span>
               <span className="text-[11px] text-on-surface-variant">
                 {isOnline
-                  ? "Scan anytime — no input focus needed"
-                  : "No connection — reconnect to check in"}
+                  ? `Online \u2022 ${snapshot.length} members cached`
+                  : `Offline \u2014 ${queue.length} ${queue.length === 1 ? "scan" : "scans"} queued`}
               </span>
             </div>
           </div>
@@ -679,13 +1025,35 @@ export function CheckInClient({
         </button>
       </div>
 
-      {!isOnline && (
+      {(!isOnline || queue.length > 0) && (
         <div
-          role="alert"
-          className="rounded-xl bg-error-container text-on-error-container px-4 py-3 text-[14px] font-bold flex items-center gap-2"
+          role="status"
+          className={`rounded-xl px-4 py-3 text-[13px] font-bold flex items-center justify-between gap-3 flex-wrap ${
+            !isOnline
+              ? "bg-[#fef3c7] text-[#b45309]"
+              : "bg-[#dbeafe] text-[#1d4ed8]"
+          }`}
         >
-          <span className="material-symbols-outlined text-[20px]">wifi_off</span>
-          <span>No connection. Front-desk /checkin requires internet access.</span>
+          <div className="flex items-center gap-2">
+            <span className="material-symbols-outlined text-[20px]">
+              {!isOnline ? "wifi_off" : "cloud_upload"}
+            </span>
+            <span>
+              {!isOnline
+                ? `Offline \u2014 ${queue.length} ${queue.length === 1 ? "scan" : "scans"} queued (evaluating against ${snapshot.length} cached members)`
+                : `${queue.length} queued offline ${queue.length === 1 ? "scan" : "scans"} syncing...`}
+            </span>
+          </div>
+          {isOnline && queue.length > 0 && (
+            <button
+              type="button"
+              disabled={flushing}
+              onClick={() => void flushQueue()}
+              className="px-3 py-1 rounded-lg bg-[#1d4ed8] text-white text-[12px] font-bold cursor-pointer disabled:opacity-60"
+            >
+              {flushing ? "Syncing..." : "Sync Now"}
+            </button>
+          )}
         </div>
       )}
 

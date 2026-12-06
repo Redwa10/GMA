@@ -1,11 +1,11 @@
+import { getEffectiveEndDate, type MemberAccessStatus, type MembershipInterval } from "@gympass/shared";
 import { getGymContext } from "@/lib/gym-context";
 import { createClient } from "@/lib/supabase/server";
 import {
   CheckInClient,
-  type CheckInSearchMember,
+  type CachedMemberSnapshot,
   type RecentScanItem,
 } from "@/components/CheckInClient";
-import type { MemberAccessStatus } from "@gympass/shared";
 
 export default async function CheckInPage() {
   const { activeMembership } = await getGymContext();
@@ -20,6 +20,7 @@ export default async function CheckInPage() {
 
   const [
     { data: memberRows, error: membersError },
+    { data: membershipRows, error: membershipsError },
     { data: recentRows, error: recentError },
   ] = await Promise.all([
     supabase
@@ -28,6 +29,11 @@ export default async function CheckInPage() {
       .eq("gym_id", gymId)
       .is("anonymized_at", null)
       .order("full_name", { ascending: true }),
+    supabase
+      .from("memberships")
+      .select("member_id, end_date, status, plan:plans(name)")
+      .eq("gym_id", gymId)
+      .order("end_date", { ascending: false }),
     supabase
       .from("check_ins")
       .select(
@@ -42,18 +48,48 @@ export default async function CheckInPage() {
   if (membersError) {
     throw new Error(`Failed to load members: ${membersError.message}`);
   }
+  if (membershipsError) {
+    throw new Error(`Failed to load memberships: ${membershipsError.message}`);
+  }
   if (recentError) {
     throw new Error(`Failed to load recent check-ins: ${recentError.message}`);
   }
 
-  const searchableMembers: CheckInSearchMember[] = (memberRows ?? []).map(
-    (m) => ({
+  const membershipsByMember = new Map<
+    string,
+    Array<{ end_date: string; status: "valid" | "voided"; plan_name: string | null }>
+  >();
+
+  for (const row of membershipRows ?? []) {
+    const rawPlan = row.plan as { name: string } | Array<{ name: string }> | null | undefined;
+    const planName = Array.isArray(rawPlan) ? (rawPlan[0]?.name ?? null) : (rawPlan?.name ?? null);
+    const list = membershipsByMember.get(row.member_id) ?? [];
+    list.push({
+      end_date: row.end_date,
+      status: row.status as "valid" | "voided",
+      plan_name: planName,
+    });
+    membershipsByMember.set(row.member_id, list);
+  }
+
+  const cachedMembers: CachedMemberSnapshot[] = (memberRows ?? []).map((m) => {
+    const list = membershipsByMember.get(m.id) ?? [];
+    const intervals: MembershipInterval[] = list.map((ms) => ({
+      status: ms.status,
+      endDate: ms.end_date,
+    }));
+    const effectiveEndDate = getEffectiveEndDate(intervals);
+    const latestValid = list.find((ms) => ms.status === "valid");
+
+    return {
       id: m.id,
       full_name: m.full_name,
       member_code: m.member_code,
       phone: m.phone ?? "",
-    }),
-  );
+      effective_end_date: effectiveEndDate,
+      plan_name: latestValid?.plan_name ?? null,
+    };
+  });
 
   const initialRecentScans: RecentScanItem[] = (recentRows ?? []).map((r) => {
     const rawMember = Array.isArray(r.member) ? r.member[0] : r.member;
@@ -75,9 +111,8 @@ export default async function CheckInPage() {
       timezone={gym.timezone || "Africa/Addis_Ababa"}
       clockStyle={gym.clock_style}
       expiringThresholdDays={gym.expiring_threshold_days}
-      graceDays={gym.grace_days}
       duplicateWindowMins={gym.duplicate_scan_window_mins}
-      searchableMembers={searchableMembers}
+      cachedMembers={cachedMembers}
       initialRecentScans={initialRecentScans}
     />
   );
