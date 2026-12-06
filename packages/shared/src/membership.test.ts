@@ -10,6 +10,8 @@ describe("membership domain helpers", () => {
   it("computes inclusive end_date = start_date + duration_days - 1", () => {
     expect(calculateEndDate("2026-09-11", 1)).toBe("2026-09-11");
     expect(calculateEndDate("2026-09-11", 30)).toBe("2026-10-10");
+    expect(calculateEndDate("2026-12-06", 30)).toBe("2027-01-04");
+    expect(calculateEndDate("2026-11-15", 30)).toBe("2026-12-14");
     expect(() => calculateEndDate("2026-09-11", 0)).toThrow();
   });
 

@@ -18,7 +18,6 @@ export function BranchSettingsClient({ gym }: BranchSettingsClientProps) {
   const [expiringDays, setExpiringDays] = useState(
     String(gym.expiring_threshold_days),
   );
-  const [graceDays, setGraceDays] = useState(String(gym.grace_days));
   const [duplicateWindowMins, setDuplicateWindowMins] = useState(
     String(gym.duplicate_scan_window_mins),
   );
@@ -87,15 +86,10 @@ export function BranchSettingsClient({ gym }: BranchSettingsClientProps) {
     }
 
     const parsedExpiring = Number.parseInt(expiringDays, 10);
-    const parsedGrace = Number.parseInt(graceDays, 10);
     const parsedDuplicate = Number.parseInt(duplicateWindowMins, 10);
 
     if (!Number.isInteger(parsedExpiring) || parsedExpiring < 0) {
       setErrorMsg("Expiring warning days must be 0 or greater.");
-      return;
-    }
-    if (!Number.isInteger(parsedGrace) || parsedGrace < 0) {
-      setErrorMsg("Grace days must be 0 or greater.");
       return;
     }
     if (!Number.isInteger(parsedDuplicate) || parsedDuplicate <= 0) {
@@ -112,7 +106,7 @@ export function BranchSettingsClient({ gym }: BranchSettingsClientProps) {
         p_opening_hours: openingHours.trim() || null,
         p_support_phone: trimmedPhone || null,
         p_expiring_threshold_days: parsedExpiring,
-        p_grace_days: parsedGrace,
+        p_grace_days: 0,
         p_duplicate_scan_window_mins: parsedDuplicate,
       });
 
@@ -206,7 +200,7 @@ export function BranchSettingsClient({ gym }: BranchSettingsClientProps) {
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="flex flex-col gap-1.5">
                 <label
                   htmlFor="expiring-days"
@@ -226,29 +220,6 @@ export function BranchSettingsClient({ gym }: BranchSettingsClientProps) {
                 />
                 <span className="text-[11px] text-on-surface-variant">
                   Shows orange warning when days left &le; threshold.
-                </span>
-              </div>
-
-              <div className="flex flex-col gap-1.5">
-                <label
-                  htmlFor="grace-days"
-                  className="text-[12px] font-semibold uppercase tracking-wider text-on-surface-variant"
-                >
-                  Grace Period (Days)
-                </label>
-                <input
-                  id="grace-days"
-                  type="number"
-                  min={0}
-                  step={1}
-                  required
-                  value={graceDays}
-                  onChange={(e) => setGraceDays(e.target.value)}
-                  className="w-full h-[50px] px-4 rounded-xl bg-surface-container-low text-on-surface font-semibold text-[15px] border border-outline-variant/50 focus:outline-none focus:border-primary"
-                />
-                <span className="text-[11px] text-on-surface-variant">
-                  0 = strict expiry. Grace allows entry without changing renewal
-                  dates.
                 </span>
               </div>
 
