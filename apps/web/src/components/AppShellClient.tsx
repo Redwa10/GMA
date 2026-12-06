@@ -73,7 +73,7 @@ export function AppShellClient({
   const ethDate = toEthiopian(todayIso);
   const ethMonthName =
     ETHIOPIAN_MONTH_NAMES_EN[ethDate.month - 1] ?? `Month ${ethDate.month}`;
-  const formattedDateLabel = `${ethMonthName} ${ethDate.day}, ${ethDate.year} E.C. â€¢ ${todayIso}`;
+  const formattedDateLabel = `${ethMonthName} ${ethDate.day}, ${ethDate.year} E.C. \u2022 ${todayIso}`;
 
   function handleGymChange(nextGymId: string) {
     setSwitchingGym(true);

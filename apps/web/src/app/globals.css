@@ -67,11 +67,11 @@
   --spacing-margin-lg: 1.5rem;
 
   /* Stitch Font Family */
-  --font-sans: var(--font-inter), "Inter", system-ui, sans-serif;
-  --font-display: var(--font-inter), "Inter", system-ui, sans-serif;
-  --font-headline: var(--font-inter), "Inter", system-ui, sans-serif;
-  --font-body: var(--font-inter), "Inter", system-ui, sans-serif;
-  --font-label: var(--font-inter), "Inter", system-ui, sans-serif;
+  --font-sans: "Inter", system-ui, sans-serif;
+  --font-display: "Inter", system-ui, sans-serif;
+  --font-headline: "Inter", system-ui, sans-serif;
+  --font-body: "Inter", system-ui, sans-serif;
+  --font-label: "Inter", system-ui, sans-serif;
 }
 
 @layer base {
@@ -81,7 +81,7 @@
     padding: 0;
     background-color: var(--color-surface);
     color: var(--color-on-surface);
-    font-family: var(--font-inter), "Inter", system-ui, sans-serif;
+    font-family: "Inter", system-ui, sans-serif;
   }
 
   body {

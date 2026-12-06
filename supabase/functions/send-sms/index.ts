@@ -1,34 +1,36 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { Webhook } from "https://esm.sh/standardwebhooks@1.0.0";
 
+const JSON_HEADERS = { "Content-Type": "application/json" };
+
 Deno.serve(async (req) => {
   if (req.method !== "POST") {
-    return new Response("Method not allowed", { status: 405 });
+    return new Response(JSON.stringify({ error: "Method not allowed" }), {
+      status: 405,
+      headers: JSON_HEADERS,
+    });
   }
 
   const rawBody = await req.text();
   const hookSecret = Deno.env
     .get("SEND_SMS_HOOK_SECRET")
-    ?.replace("v1,whsec_", "");
+    ?.replace(/^v1,whsec_/, "");
 
   if (!hookSecret) {
     return new Response(
       JSON.stringify({ error: "Missing SEND_SMS_HOOK_SECRET" }),
-      { status: 500 },
+      { status: 500, headers: JSON_HEADERS },
     );
   }
 
   let payload: { user?: { phone?: string }; sms?: { otp?: string } };
   try {
     const wh = new Webhook(hookSecret);
-    payload = wh.verify(
-      rawBody,
-      Object.fromEntries(req.headers),
-    ) as typeof payload;
+    payload = wh.verify(rawBody, req.headers) as typeof payload;
   } catch {
     return new Response(
       JSON.stringify({ error: "Invalid webhook signature" }),
-      { status: 401 },
+      { status: 401, headers: JSON_HEADERS },
     );
   }
 
@@ -39,6 +41,7 @@ Deno.serve(async (req) => {
   if (!digits || !otp) {
     return new Response(JSON.stringify({ error: "Missing phone or otp" }), {
       status: 400,
+      headers: JSON_HEADERS,
     });
   }
 
@@ -68,6 +71,7 @@ Deno.serve(async (req) => {
   if (!staff && !member) {
     return new Response(JSON.stringify({ error: "Phone not registered" }), {
       status: 403,
+      headers: JSON_HEADERS,
     });
   }
 
@@ -75,7 +79,7 @@ Deno.serve(async (req) => {
   if (Deno.env.get("AFROMESSAGE_ENABLED") !== "true") {
     console.log(`[DEV SMS] To: ${phone} | OTP: ${otp}`);
     return new Response(JSON.stringify({ ok: true, dev: true }), {
-      headers: { "Content-Type": "application/json" },
+      headers: JSON_HEADERS,
     });
   }
 
@@ -97,13 +101,11 @@ Deno.serve(async (req) => {
     const errText = await res.text();
     return new Response(
       JSON.stringify({ error: "AfroMessage failed", detail: errText }),
-      {
-        status: 502,
-      },
+      { status: 502, headers: JSON_HEADERS },
     );
   }
 
   return new Response(JSON.stringify({ ok: true }), {
-    headers: { "Content-Type": "application/json" },
+    headers: JSON_HEADERS,
   });
 });
