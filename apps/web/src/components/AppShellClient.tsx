@@ -21,6 +21,7 @@ const NAV_ITEMS: NavItem[] = [
   { label: "Live Overview", href: "/", icon: "speed" },
   { label: "USB Scanner Station", href: "/checkin", icon: "qr_code_scanner" },
   { label: "Members Directory", href: "/members", icon: "badge" },
+  { label: "Register Member", href: "/members/new", icon: "person_add" },
   { label: "Expiring Soon", href: "/expiring", icon: "schedule" },
   {
     label: "Plans & Pricing (ETB)",
@@ -101,10 +102,19 @@ export function AppShellClient({
       <div className="flex flex-col">
         {/* Brand Header */}
         <div className="p-6 flex items-center gap-2.5">
-          <div className="w-10 h-10 rounded-xl bg-primary-container flex items-center justify-center shadow-md flex-shrink-0">
-            <span className="material-symbols-outlined text-on-primary text-[22px]">
-              fitness_center
-            </span>
+          <div className="w-10 h-10 rounded-xl bg-primary-container flex items-center justify-center shadow-md flex-shrink-0 overflow-hidden">
+            {activeMembership.gym.logo_url ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={activeMembership.gym.logo_url}
+                alt={`${activeMembership.gym.name} logo`}
+                className="w-full h-full object-cover"
+              />
+            ) : (
+              <span className="material-symbols-outlined text-on-primary text-[22px]">
+                fitness_center
+              </span>
+            )}
           </div>
           <div className="flex flex-col min-w-0">
             <span className="text-[18px] font-extrabold text-on-surface tracking-tight truncate">
