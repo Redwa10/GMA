@@ -1,8 +1,11 @@
-const CACHE_NAME = "gympass-web-shell-v2";
+const CACHE_NAME = "gympass-web-shell-v3";
 const SHELL_ASSETS = [
   "/icons/icon-192.png",
   "/icons/icon-512.png",
 ];
+const IS_LOCAL_DEV =
+  self.location.hostname === "localhost" ||
+  self.location.hostname === "127.0.0.1";
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -18,7 +21,9 @@ self.addEventListener("activate", (event) => {
       .then((keys) =>
         Promise.all(
           keys
-            .filter((key) => key !== CACHE_NAME)
+            .filter(
+              (key) => key.startsWith("gympass-web-shell-") && key !== CACHE_NAME,
+            )
             .map((key) => caches.delete(key)),
         ),
       )
@@ -44,7 +49,32 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Cache-first for static Next.js build assets and default fallback icons
+  // Always use network-first for HTML navigation requests; cache /checkin shell for offline use
+  if (req.mode === "navigate") {
+    event.respondWith(
+      fetch(req)
+        .then((res) => {
+          if (res.ok && url.pathname === "/checkin") {
+            const copy = res.clone();
+            void caches.open(CACHE_NAME).then((cache) => cache.put(req, copy));
+          }
+          return res;
+        })
+        .catch(() =>
+          url.pathname === "/checkin"
+            ? caches.match(req).then((cached) => cached || Response.error())
+            : Response.error(),
+        ),
+    );
+    return;
+  }
+
+  // Never cache /_next/static/ on localhost/127.0.0.1 (dev chunks are not content-hashed)
+  if (url.pathname.startsWith("/_next/static/") && IS_LOCAL_DEV) {
+    return;
+  }
+
+  // Cache-first for content-hashed production Next.js assets and default fallback icons
   if (
     url.pathname.startsWith("/_next/static/") ||
     url.pathname.startsWith("/icons/")
@@ -60,24 +90,6 @@ self.addEventListener("fetch", (event) => {
           return res;
         });
       }),
-    );
-    return;
-  }
-
-  // Network-first with offline fallback for /checkin navigation shell only
-  if (req.mode === "navigate" && url.pathname === "/checkin") {
-    event.respondWith(
-      fetch(req)
-        .then((res) => {
-          if (res.ok) {
-            const copy = res.clone();
-            void caches.open(CACHE_NAME).then((cache) => cache.put(req, copy));
-          }
-          return res;
-        })
-        .catch(() =>
-          caches.match(req).then((cached) => cached || Response.error()),
-        ),
     );
   }
 });
