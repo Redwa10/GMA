@@ -46,6 +46,12 @@ const NAV_ITEMS: NavItem[] = [
     icon: "manage_accounts",
     ownerOnly: true,
   },
+  {
+    label: "Branch Settings",
+    href: "/settings",
+    icon: "tune",
+    ownerOnly: true,
+  },
 ];
 
 interface AppShellClientProps {

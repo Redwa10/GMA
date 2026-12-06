@@ -1,4 +1,4 @@
-﻿import { cookies } from "next/headers";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import {
@@ -43,7 +43,11 @@ export async function getGymContext(): Promise<GymContextData> {
         slug,
         timezone,
         clock_style,
+        expiring_threshold_days,
         grace_days,
+        duplicate_scan_window_mins,
+        opening_hours,
+        support_phone,
         logo_url
       )
     `,

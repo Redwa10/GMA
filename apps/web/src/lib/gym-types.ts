@@ -1,4 +1,4 @@
-﻿export const ACTIVE_GYM_COOKIE = "gympass_active_gym_id";
+export const ACTIVE_GYM_COOKIE = "gympass_active_gym_id";
 
 export type StaffRole = "owner" | "staff";
 
@@ -8,7 +8,11 @@ export interface GymRecord {
   slug: string;
   timezone: string;
   clock_style: "standard" | "ethiopian";
+  expiring_threshold_days: number;
   grace_days: number;
+  duplicate_scan_window_mins: number;
+  opening_hours: string | null;
+  support_phone: string | null;
   logo_url: string | null;
 }
 
