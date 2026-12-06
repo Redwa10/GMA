@@ -5,7 +5,6 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "GymPass — Gym Operations & Staff Portal",
   description: "Multi-tenant gym management, check-in, and billing portal.",
-  manifest: "/manifest.webmanifest",
   icons: {
     icon: [
       { url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
@@ -32,6 +31,11 @@ export default function RootLayout({
   return (
     <html lang="en">
       <head>
+        <link
+          rel="manifest"
+          href="/manifest.webmanifest"
+          crossOrigin="use-credentials"
+        />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link
           rel="preconnect"
