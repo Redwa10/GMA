@@ -25,7 +25,7 @@ import {
 const pkg = require("../../package.json") as { version?: string };
 
 export function getAppVersion(): string {
-  return Constants.expoConfig?.version ?? pkg.version ?? "1.0.0";
+  return pkg.version ?? Constants.expoConfig?.version ?? "1.0.0";
 }
 
 export async function checkMinScannerVersion(): Promise<{

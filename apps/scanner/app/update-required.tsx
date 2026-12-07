@@ -1,5 +1,6 @@
+import Constants from "expo-constants";
 import { useRouter } from "expo-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { checkMinScannerVersion, getAppVersion } from "@/lib/queue";
@@ -8,12 +9,24 @@ import { colors, ui } from "@/lib/theme";
 export default function UpdateRequiredScreen() {
   const router = useRouter();
   const [checking, setChecking] = useState(false);
+  const [currentVersion, setCurrentVersion] = useState(getAppVersion());
   const [minVersion, setMinVersion] = useState<string | null>(null);
+
+  useEffect(() => {
+    void checkMinScannerVersion().then((res) => {
+      setCurrentVersion(res.currentVersion);
+      setMinVersion(res.minVersion);
+      if (!res.outdated) {
+        router.replace("/");
+      }
+    });
+  }, [router]);
 
   async function handleRecheck() {
     setChecking(true);
     try {
       const res = await checkMinScannerVersion();
+      setCurrentVersion(res.currentVersion);
       setMinVersion(res.minVersion);
       if (!res.outdated) {
         router.replace("/");
@@ -30,10 +43,15 @@ export default function UpdateRequiredScreen() {
           <Text style={ui.eyebrow}>Update Required</Text>
           <Text style={ui.title}>Please update GymPass Scanner</Text>
           <Text style={ui.body}>
-            This version (v{getAppVersion()}) is older than the minimum required
+            This version (v{currentVersion}) is older than the minimum required
             version{minVersion ? ` (v${minVersion})` : ""}. Install the latest
             release from Google Play or EAS internal distribution to continue
             scanning.
+          </Text>
+          <Text style={[ui.body, { fontSize: 12 }]}>
+            Detected: v{currentVersion} (expoConfig:{" "}
+            {Constants.expoConfig?.version ?? "none"}) · Required: v
+            {minVersion ?? "unknown"}
           </Text>
 
           <Pressable
