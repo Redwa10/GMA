@@ -1,5 +1,4 @@
 import NetInfo from "@react-native-community/netinfo";
-import { useAudioPlayer } from "expo-audio";
 import {
   CameraView,
   useCameraPermissions,
@@ -38,12 +37,9 @@ import {
 import { checkMinScannerVersion, useQueueSyncWorker } from "@/lib/queue";
 import { isCheckInWithinUndoWindow } from "@/lib/sync-core";
 import { useSession } from "@/lib/session";
+import { useScanChimes } from "@/lib/sounds";
 import { getLastSyncAt, runScannerSync } from "@/lib/sync";
 import { colors, ui } from "@/lib/theme";
-
-const admittedSound = require("../assets/sounds/admitted.wav");
-const warningSound = require("../assets/sounds/warning.wav");
-const alertSound = require("../assets/sounds/alert.wav");
 
 export default function ScanScreen() {
   useKeepAwake();
@@ -51,10 +47,7 @@ export default function ScanScreen() {
   const router = useRouter();
   const { selectedGym } = useSession();
   const [permission, requestPermission] = useCameraPermissions();
-
-  const admittedPlayer = useAudioPlayer(admittedSound);
-  const warningPlayer = useAudioPlayer(warningSound);
-  const alertPlayer = useAudioPlayer(alertSound);
+  const playChime = useScanChimes();
 
   const [torchOn, setTorchOn] = useState(false);
   const [isOnline, setIsOnline] = useState(true);
@@ -72,16 +65,18 @@ export default function ScanScreen() {
     flushNow,
   } = useQueueSyncWorker(selectedGym?.gymId ?? null);
 
-  const [activeResult, setActiveResult] = useState<EvaluatedScanResult | null>(
-    null,
-  );
+  const [activeScan, setActiveScan] = useState<{
+    id: number;
+    result: EvaluatedScanResult;
+  } | null>(null);
+  const activeResult = activeScan?.result ?? null;
   const [submitting, setSubmitting] = useState(false);
   const [lastCheckIn, setLastCheckIn] = useState<LocalCheckInRecord | null>(null);
   const [undoOpen, setUndoOpen] = useState(false);
   const [undoSubmitting, setUndoSubmitting] = useState(false);
   const [undoError, setUndoError] = useState<string | null>(null);
   const scanLockRef = useRef(false);
-  const resetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const scanSeqRef = useRef(0);
 
   const loadStatus = useCallback(async () => {
     if (!selectedGym) return;
@@ -115,54 +110,43 @@ export default function ScanScreen() {
     return () => unsubscribe();
   }, []);
 
-  useEffect(() => {
-    return () => {
-      if (resetTimerRef.current) {
-        clearTimeout(resetTimerRef.current);
-      }
-    };
-  }, []);
-
   const clearResult = useCallback(() => {
-    if (resetTimerRef.current) {
-      clearTimeout(resetTimerRef.current);
-      resetTimerRef.current = null;
-    }
-    setActiveResult(null);
+    setActiveScan(null);
     setSubmitting(false);
     scanLockRef.current = false;
   }, []);
 
-  const playChime = useCallback(
-    (kind: EvaluatedScanResult["kind"]) => {
-      try {
-        const player =
-          kind === "green"
-            ? admittedPlayer
-            : kind === "orange"
-              ? warningPlayer
-              : alertPlayer;
-        void player.seekTo(0).then(() => {
-          player.play();
-        });
-      } catch {
-        // Audio feedback is best-effort
-      }
-    },
-    [admittedPlayer, alertPlayer, warningPlayer],
-  );
+  // Auto-reset Green and Blue overlays after 2.5s, keyed solely on scan id so
+  // background state updates (queue counts, lastCheckIn) never cancel the timer.
+  const activeScanId = activeScan?.id ?? null;
+  const activeScanKind = activeScan?.result.kind ?? null;
+  useEffect(() => {
+    if (
+      activeScanId === null ||
+      (activeScanKind !== "green" && activeScanKind !== "blue")
+    ) {
+      return;
+    }
+    const timer = setTimeout(() => {
+      setActiveScan(null);
+      setSubmitting(false);
+      scanLockRef.current = false;
+    }, AUTO_RESET_RESULT_MS);
+    return () => clearTimeout(timer);
+  }, [activeScanId, activeScanKind]);
 
   const handleBarcodeScanned = useCallback(
     async ({ data }: BarcodeScanningResult) => {
-      if (!selectedGym || scanLockRef.current || activeResult !== null) {
+      if (!selectedGym || scanLockRef.current || activeScanId !== null) {
         return;
       }
       scanLockRef.current = true;
 
       try {
         const evaluated = await evaluateMemberScan(selectedGym.gymId, data);
-        setActiveResult(evaluated);
-        playChime(evaluated.kind);
+        scanSeqRef.current += 1;
+        setActiveScan({ id: scanSeqRef.current, result: evaluated });
+        void playChime(evaluated.kind);
 
         if (evaluated.kind === "green") {
           const rec = await recordLocalAndTrySyncCheckIn({
@@ -179,15 +163,12 @@ export default function ScanScreen() {
             setLastSyncError(null);
           }
           void loadStatus();
-          resetTimerRef.current = setTimeout(clearResult, AUTO_RESET_RESULT_MS);
-        } else if (evaluated.kind === "blue") {
-          resetTimerRef.current = setTimeout(clearResult, AUTO_RESET_RESULT_MS);
         }
       } catch {
         scanLockRef.current = false;
       }
     },
-    [activeResult, clearResult, playChime, selectedGym, setLastSyncError, setPendingCount],
+    [activeScanId, loadStatus, playChime, selectedGym, setLastSyncError, setPendingCount],
   );
 
   async function handleOrangeContinue() {

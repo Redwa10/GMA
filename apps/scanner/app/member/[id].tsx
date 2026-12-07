@@ -4,7 +4,6 @@ import {
   formatTime,
   todayInGymTz,
 } from "@gympass/shared";
-import { useAudioPlayer } from "expo-audio";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -38,22 +37,16 @@ import {
   type LocalCheckInRecord,
 } from "@/lib/db";
 import { useSession } from "@/lib/session";
+import { useScanChimes } from "@/lib/sounds";
 import { runScannerSync } from "@/lib/sync";
 import { isCheckInWithinUndoWindow } from "@/lib/sync-core";
 import { colors, ui } from "@/lib/theme";
-
-const admittedSound = require("../../assets/sounds/admitted.wav");
-const warningSound = require("../../assets/sounds/warning.wav");
-const alertSound = require("../../assets/sounds/alert.wav");
 
 export default function MemberQuickViewScreen() {
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { selectedGym } = useSession();
-
-  const admittedPlayer = useAudioPlayer(admittedSound);
-  const warningPlayer = useAudioPlayer(warningSound);
-  const alertPlayer = useAudioPlayer(alertSound);
+  const playChime = useScanChimes();
 
   const [loading, setLoading] = useState(true);
   const [member, setMember] = useState<CachedMember | null>(null);
@@ -118,25 +111,6 @@ export default function MemberQuickViewScreen() {
     setSubmitting(false);
   }, []);
 
-  const playChime = useCallback(
-    (kind: EvaluatedScanResult["kind"]) => {
-      try {
-        const player =
-          kind === "green"
-            ? admittedPlayer
-            : kind === "orange"
-              ? warningPlayer
-              : alertPlayer;
-        void player.seekTo(0).then(() => {
-          player.play();
-        });
-      } catch {
-        // Best-effort sound
-      }
-    },
-    [admittedPlayer, alertPlayer, warningPlayer],
-  );
-
   async function handleManualCheckIn() {
     if (!selectedGym || !member) return;
     setErrorMsg(null);
@@ -148,7 +122,7 @@ export default function MemberQuickViewScreen() {
       gymSettings ?? undefined,
     );
     setActiveResult(evaluated);
-    playChime(evaluated.kind);
+    void playChime(evaluated.kind);
 
     if (evaluated.kind === "green") {
       const rec = await recordLocalAndTrySyncCheckIn({
