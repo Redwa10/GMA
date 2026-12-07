@@ -1,0 +1,17 @@
+{
+  "expo": {
+    "name": "GymPass Scanner",
+    "slug": "gympass-scanner",
+    "scheme": "gympass-scanner",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "android": {
+      "package": "com.gympass.scanner"
+    },
+    "plugins": ["expo-router", "expo-sqlite"],
+    "experiments": {
+      "typedRoutes": false
+    }
+  }
+}
