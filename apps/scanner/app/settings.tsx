@@ -2,6 +2,7 @@ import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useState } from "react";
 import {
   ActivityIndicator,
+  Linking,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -9,6 +10,7 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { getWebBaseUrl } from "@/lib/constants";
 import { countCachedMembers, countUnsyncedCheckIns, getGymDb } from "@/lib/db";
 import { flushCheckInQueue, getAppVersion } from "@/lib/queue";
 import { useSession } from "@/lib/session";
@@ -165,6 +167,24 @@ export default function SettingsScreen() {
         >
           <Text style={styles.logoutText}>Log Out</Text>
         </Pressable>
+
+        <View style={ui.card}>
+          <Text style={ui.label}>Legal</Text>
+          <Pressable
+            style={styles.row}
+            onPress={() => void Linking.openURL(`${getWebBaseUrl()}/privacy`)}
+          >
+            <Text style={styles.linkText}>Privacy Policy</Text>
+            <Text style={styles.rowValue}>→</Text>
+          </Pressable>
+          <Pressable
+            style={[styles.row, { borderBottomWidth: 0 }]}
+            onPress={() => void Linking.openURL(`${getWebBaseUrl()}/terms`)}
+          >
+            <Text style={styles.linkText}>Terms &amp; Conditions</Text>
+            <Text style={styles.rowValue}>→</Text>
+          </Pressable>
+        </View>
       </ScrollView>
     </SafeAreaView>
   );
@@ -218,6 +238,11 @@ const styles = StyleSheet.create({
   logoutText: {
     color: colors.onErrorContainer,
     fontSize: 15,
+    fontWeight: "700",
+  },
+  linkText: {
+    fontSize: 14,
+    color: colors.primary,
     fontWeight: "700",
   },
 });

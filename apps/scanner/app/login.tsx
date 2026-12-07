@@ -4,6 +4,7 @@ import { useState } from "react";
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
+  Linking,
   Platform,
   Pressable,
   Text,
@@ -11,7 +12,8 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { supabase } from "@/lib/supabase";
+import { getWebBaseUrl } from "@/lib/constants";
+import { supabase, supabaseConfigError } from "@/lib/supabase";
 import { colors, ui } from "@/lib/theme";
 
 /** Accepts 09XXXXXXXX, 9XXXXXXXX, 2519XXXXXXXX, or +2519XXXXXXXX and returns +251 form. */
@@ -93,6 +95,11 @@ export default function LoginScreen() {
           </View>
 
           <View style={ui.card}>
+            {supabaseConfigError ? (
+              <View style={ui.errorBox}>
+                <Text style={ui.errorText}>{supabaseConfigError}</Text>
+              </View>
+            ) : null}
             {errorMsg ? (
               <View style={ui.errorBox}>
                 <Text style={ui.errorText}>{errorMsg}</Text>
@@ -167,6 +174,43 @@ export default function LoginScreen() {
                 </Pressable>
               </>
             )}
+          </View>
+
+          <View
+            style={{
+              flexDirection: "row",
+              justifyContent: "center",
+              gap: 16,
+              paddingTop: 8,
+            }}
+          >
+            <Pressable
+              onPress={() => void Linking.openURL(`${getWebBaseUrl()}/privacy`)}
+            >
+              <Text
+                style={{
+                  fontSize: 13,
+                  fontWeight: "700",
+                  color: colors.primary,
+                }}
+              >
+                Privacy Policy
+              </Text>
+            </Pressable>
+            <Text style={{ fontSize: 13, color: colors.outline }}>·</Text>
+            <Pressable
+              onPress={() => void Linking.openURL(`${getWebBaseUrl()}/terms`)}
+            >
+              <Text
+                style={{
+                  fontSize: 13,
+                  fontWeight: "700",
+                  color: colors.primary,
+                }}
+              >
+                Terms &amp; Conditions
+              </Text>
+            </Pressable>
           </View>
         </View>
       </KeyboardAvoidingView>

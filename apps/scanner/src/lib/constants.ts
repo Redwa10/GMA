@@ -36,3 +36,11 @@ export const ALLOW_ONCE_PRESET_REASONS = [
   "Forgot cash / phone",
   "Owner approved",
 ] as const;
+
+export const DEFAULT_WEB_URL = "https://gympass-web.vercel.app";
+
+export function getWebBaseUrl(): string {
+  const configured = process.env.EXPO_PUBLIC_WEB_URL?.trim();
+  const base = configured && configured.length > 0 ? configured : DEFAULT_WEB_URL;
+  return base.replace(/\/+$/, "");
+}

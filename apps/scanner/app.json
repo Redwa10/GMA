@@ -16,7 +16,9 @@
     },
     "android": {
       "package": "com.gympass.scanner",
-      "permissions": ["android.permission.CAMERA"]
+      "versionCode": 1,
+      "permissions": ["android.permission.CAMERA"],
+      "blockedPermissions": ["android.permission.RECORD_AUDIO"]
     },
     "plugins": [
       "expo-router",
@@ -24,7 +26,7 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "Allow GymPass Scanner to use the camera to scan member QR codes."
+          "cameraPermission": "Allow GymPass Scanner to use the camera to scan member QR codes at check-in."
         }
       ]
     ],
