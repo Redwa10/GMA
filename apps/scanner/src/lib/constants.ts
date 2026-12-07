@@ -25,6 +25,9 @@ export const AUTO_RESET_RESULT_MS = 2500;
 /** Auto-deny timeout for unresolved Red (expired) screens (ASSUMPTION A13). */
 export const CHECKIN_EXPIRED_TIMEOUT_SECONDS = 20;
 
+/** Staff undo window for recent check-ins on the scanner (SPEC §6B, ASSUMPTION A17). */
+export const UNDO_WINDOW_MINUTES = 10;
+
 /** Interval to retry flushing unsynced_check_ins while non-empty (SPEC §6B). */
 export const QUEUE_FLUSH_INTERVAL_MS = 30_000;
 

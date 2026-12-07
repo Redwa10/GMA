@@ -13,18 +13,26 @@ import * as Crypto from "expo-crypto";
 import { DEVICE_ID_STORAGE_KEY } from "./constants";
 import {
   countUnsyncedCheckIns,
+  deleteLocalCheckInHistory,
   deleteUnsyncedCheckIn,
   enqueueCheckIn,
   findCachedMemberByCode,
   getCachedGymSettings,
   getGymDb,
   getLocalRecentScanAt,
+  isCheckInUnsynced,
+  recordLocalCheckInHistory,
   upsertLocalRecentScan,
   type CachedGymSettings,
   type CachedMember,
 } from "./db";
 import { supabase } from "./supabase";
-import type { RecordCheckInRpcResponse, ServerCheckInResultKind } from "./sync-core";
+import {
+  undoCheckInCore,
+  type RecordCheckInRpcResponse,
+  type ServerCheckInResultKind,
+  type UndoCheckInResult,
+} from "./sync-core";
 
 let cachedDeviceId: string | null = null;
 
@@ -191,7 +199,22 @@ export async function recordLocalAndTrySyncCheckIn(params: {
   });
 
   if (params.outcome === "admitted" || params.outcome === "override") {
-    await upsertLocalRecentScan(db, params.member.member_code, nowIso);
+    const gym = await getCachedGymSettings(db);
+    const timezone = gym?.timezone || "Africa/Addis_Ababa";
+    const checkedInDate = todayInGymTz(timezone, new Date(nowIso));
+    await Promise.all([
+      upsertLocalRecentScan(db, params.member.member_code, nowIso),
+      recordLocalCheckInHistory(db, {
+        client_id: clientId,
+        member_id: params.member.id,
+        member_code: params.member.member_code,
+        full_name: params.member.full_name,
+        outcome: params.outcome,
+        source: params.source,
+        checked_in_at: nowIso,
+        checked_in_date: checkedInDate,
+      }),
+    ]);
   }
 
   let synced = false;
@@ -236,4 +259,38 @@ export async function recordLocalAndTrySyncCheckIn(params: {
 
   const pendingCount = await countUnsyncedCheckIns(db);
   return { synced, pendingCount, errorMessage, serverResult };
+}
+
+export async function undoScannerCheckIn(params: {
+  gymId: string;
+  clientId: string;
+  memberCode: string;
+  reason: string;
+}): Promise<UndoCheckInResult> {
+  const db = await getGymDb(params.gymId);
+  const [unsynced, net] = await Promise.all([
+    isCheckInUnsynced(db, params.clientId),
+    NetInfo.fetch(),
+  ]);
+
+  return undoCheckInCore({
+    gymId: params.gymId,
+    clientId: params.clientId,
+    memberCode: params.memberCode,
+    reason: params.reason,
+    requestId: Crypto.randomUUID(),
+    isUnsynced: unsynced,
+    isConnected: net.isConnected !== false,
+    deleteUnsyncedLocal: (cid) => deleteUnsyncedCheckIn(db, cid),
+    deleteHistoryLocal: (cid, code) => deleteLocalCheckInHistory(db, cid, code),
+    voidCheckInRemote: async (args) => {
+      const { error } = await supabase.rpc("void_check_in", {
+        p_gym_id: args.gymId,
+        p_request_id: args.requestId,
+        p_check_in_id: args.checkInId,
+        p_reason: args.reason,
+      });
+      return { error: error ? { message: error.message } : null };
+    },
+  });
 }

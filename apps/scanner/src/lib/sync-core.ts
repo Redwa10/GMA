@@ -132,3 +132,105 @@ export async function flushQueueCore(
     errorMessage: null,
   };
 }
+
+export function isCheckInWithinUndoWindow(
+  checkedInAtIso: string,
+  nowMs: number = Date.now(),
+  windowMinutes: number = 10,
+): boolean {
+  const ts = new Date(checkedInAtIso).getTime();
+  if (Number.isNaN(ts)) return false;
+  const elapsedMs = nowMs - ts;
+  return elapsedMs >= 0 && elapsedMs <= windowMinutes * 60 * 1000;
+}
+
+export interface UndoCheckInResult {
+  ok: boolean;
+  mode: "local" | "server" | null;
+  needsInternet: boolean;
+  errorMessage: string | null;
+}
+
+export async function undoCheckInCore(params: {
+  gymId: string;
+  clientId: string;
+  memberCode: string;
+  reason: string;
+  requestId: string;
+  isUnsynced: boolean;
+  isConnected: boolean;
+  deleteUnsyncedLocal: (clientId: string) => Promise<void>;
+  deleteHistoryLocal: (clientId: string, memberCode: string) => Promise<void>;
+  voidCheckInRemote: (args: {
+    gymId: string;
+    requestId: string;
+    checkInId: string;
+    reason: string;
+  }) => Promise<{ error: { message: string } | null }>;
+}): Promise<UndoCheckInResult> {
+  const trimmedReason = params.reason.trim();
+  if (!trimmedReason) {
+    return {
+      ok: false,
+      mode: null,
+      needsInternet: false,
+      errorMessage: "A reason is required to undo a check-in.",
+    };
+  }
+
+  if (params.isUnsynced) {
+    await params.deleteUnsyncedLocal(params.clientId);
+    await params.deleteHistoryLocal(params.clientId, params.memberCode);
+    return {
+      ok: true,
+      mode: "local",
+      needsInternet: false,
+      errorMessage: null,
+    };
+  }
+
+  if (!params.isConnected) {
+    return {
+      ok: false,
+      mode: null,
+      needsInternet: true,
+      errorMessage: "Needs internet to undo a synced check-in.",
+    };
+  }
+
+  try {
+    const { error } = await params.voidCheckInRemote({
+      gymId: params.gymId,
+      requestId: params.requestId,
+      checkInId: params.clientId,
+      reason: trimmedReason,
+    });
+
+    if (error) {
+      return {
+        ok: false,
+        mode: null,
+        needsInternet: false,
+        errorMessage: error.message,
+      };
+    }
+
+    await params.deleteHistoryLocal(params.clientId, params.memberCode);
+    return {
+      ok: true,
+      mode: "server",
+      needsInternet: false,
+      errorMessage: null,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      mode: null,
+      needsInternet: true,
+      errorMessage:
+        err instanceof Error
+          ? err.message
+          : "Needs internet to undo a synced check-in.",
+    };
+  }
+}

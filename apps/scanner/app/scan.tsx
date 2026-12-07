@@ -17,20 +17,26 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ScanResultOverlay } from "@/components/ScanResultOverlay";
+import { UndoCheckInModal } from "@/components/UndoCheckInModal";
 import {
   evaluateMemberScan,
   recordLocalAndTrySyncCheckIn,
+  undoScannerCheckIn,
   type EvaluatedScanResult,
 } from "@/lib/checkin";
 import {
   AUTO_RESET_RESULT_MS,
   STALE_SYNC_WARNING_HOURS,
+  UNDO_WINDOW_MINUTES,
 } from "@/lib/constants";
 import {
   countCachedMembers,
   getGymDb,
+  getLastLocalCheckIn,
+  type LocalCheckInRecord,
 } from "@/lib/db";
 import { checkMinScannerVersion, useQueueSyncWorker } from "@/lib/queue";
+import { isCheckInWithinUndoWindow } from "@/lib/sync-core";
 import { useSession } from "@/lib/session";
 import { getLastSyncAt, runScannerSync } from "@/lib/sync";
 import { colors, ui } from "@/lib/theme";
@@ -70,19 +76,25 @@ export default function ScanScreen() {
     null,
   );
   const [submitting, setSubmitting] = useState(false);
+  const [lastCheckIn, setLastCheckIn] = useState<LocalCheckInRecord | null>(null);
+  const [undoOpen, setUndoOpen] = useState(false);
+  const [undoSubmitting, setUndoSubmitting] = useState(false);
+  const [undoError, setUndoError] = useState<string | null>(null);
   const scanLockRef = useRef(false);
   const resetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const loadStatus = useCallback(async () => {
     if (!selectedGym) return;
     const db = await getGymDb(selectedGym.gymId);
-    const [members, syncAt] = await Promise.all([
+    const [members, syncAt, , latest] = await Promise.all([
       countCachedMembers(db),
       getLastSyncAt(selectedGym.gymId),
       refreshPendingCount(),
+      getLastLocalCheckIn(db),
     ]);
     setMemberCount(members);
     setLastSyncAt(syncAt);
+    setLastCheckIn(latest);
   }, [refreshPendingCount, selectedGym]);
 
   useFocusEffect(
@@ -166,6 +178,7 @@ export default function ScanScreen() {
           } else if (rec.synced) {
             setLastSyncError(null);
           }
+          void loadStatus();
           resetTimerRef.current = setTimeout(clearResult, AUTO_RESET_RESULT_MS);
         } else if (evaluated.kind === "blue") {
           resetTimerRef.current = setTimeout(clearResult, AUTO_RESET_RESULT_MS);
@@ -194,8 +207,31 @@ export default function ScanScreen() {
       } else if (rec.synced) {
         setLastSyncError(null);
       }
+      await loadStatus();
     } finally {
       clearResult();
+    }
+  }
+
+  async function handleConfirmUndo(reason: string) {
+    if (!selectedGym || !lastCheckIn) return;
+    setUndoSubmitting(true);
+    setUndoError(null);
+    try {
+      const res = await undoScannerCheckIn({
+        gymId: selectedGym.gymId,
+        clientId: lastCheckIn.client_id,
+        memberCode: lastCheckIn.member_code,
+        reason,
+      });
+      if (!res.ok) {
+        setUndoError(res.errorMessage ?? "Unable to undo check-in.");
+        return;
+      }
+      setUndoOpen(false);
+      await loadStatus();
+    } finally {
+      setUndoSubmitting(false);
     }
   }
 
@@ -216,6 +252,7 @@ export default function ScanScreen() {
       } else if (rec.synced) {
         setLastSyncError(null);
       }
+      await loadStatus();
     } finally {
       clearResult();
     }
@@ -239,6 +276,7 @@ export default function ScanScreen() {
       } else if (rec.synced) {
         setLastSyncError(null);
       }
+      await loadStatus();
     } finally {
       clearResult();
     }
@@ -406,6 +444,25 @@ export default function ScanScreen() {
             </Text>
           </Pressable>
 
+          {lastCheckIn &&
+          isCheckInWithinUndoWindow(
+            lastCheckIn.checked_in_at,
+            Date.now(),
+            UNDO_WINDOW_MINUTES,
+          ) ? (
+            <Pressable
+              style={[styles.smallAction, { backgroundColor: "#5b2121" }]}
+              onPress={() => {
+                setUndoError(null);
+                setUndoOpen(true);
+              }}
+            >
+              <Text style={[styles.smallActionText, { color: "#ffdad6" }]}>
+                Undo Last
+              </Text>
+            </Pressable>
+          ) : null}
+
           <Pressable
             style={styles.smallAction}
             onPress={() => router.push("/settings")}
@@ -414,6 +471,18 @@ export default function ScanScreen() {
           </Pressable>
         </View>
       </View>
+
+      {lastCheckIn ? (
+        <UndoCheckInModal
+          visible={undoOpen}
+          memberName={lastCheckIn.full_name}
+          memberCode={lastCheckIn.member_code}
+          submitting={undoSubmitting}
+          errorMsg={undoError}
+          onClose={() => setUndoOpen(false)}
+          onConfirm={(reason) => void handleConfirmUndo(reason)}
+        />
+      ) : null}
 
       {activeResult ? (
         <ScanResultOverlay

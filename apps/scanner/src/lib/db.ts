@@ -31,7 +31,7 @@ export interface CachedGymSettings {
   duplicate_scan_window_mins: number;
 }
 
-const SCHEMA_VERSION = 2;
+const SCHEMA_VERSION = 3;
 
 let dbPromise: Promise<SQLite.SQLiteDatabase> | null = null;
 
@@ -119,6 +119,22 @@ async function migrate(db: SQLite.SQLiteDatabase): Promise<void> {
       checked_in_at TEXT NOT NULL
     );
 
+    -- Local history of admitted/override check-ins on this device for today's state & 10m undo.
+    CREATE TABLE IF NOT EXISTS local_check_ins (
+      client_id TEXT PRIMARY KEY NOT NULL,
+      member_id TEXT NOT NULL,
+      member_code TEXT NOT NULL,
+      full_name TEXT NOT NULL,
+      outcome TEXT NOT NULL,
+      source TEXT NOT NULL,
+      checked_in_at TEXT NOT NULL,
+      checked_in_date TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS local_check_ins_member_date_idx
+      ON local_check_ins (member_id, checked_in_date);
+    CREATE INDEX IF NOT EXISTS local_check_ins_time_idx
+      ON local_check_ins (checked_in_at DESC);
+
     PRAGMA user_version = ${SCHEMA_VERSION};
   `);
 }
@@ -167,6 +183,16 @@ export async function findCachedMemberByCode(
   return db.getFirstAsync<CachedMember>(
     "SELECT * FROM members WHERE member_code = ? LIMIT 1;",
     memberCode,
+  );
+}
+
+export async function findCachedMemberById(
+  db: SQLite.SQLiteDatabase,
+  memberId: string,
+): Promise<CachedMember | null> {
+  return db.getFirstAsync<CachedMember>(
+    "SELECT * FROM members WHERE id = ? LIMIT 1;",
+    memberId,
   );
 }
 
@@ -277,4 +303,100 @@ export async function upsertLocalRecentScan(
     memberCode,
     checkedInAt,
   );
+}
+
+export interface LocalCheckInRecord {
+  client_id: string;
+  member_id: string;
+  member_code: string;
+  full_name: string;
+  outcome: "admitted" | "override";
+  source: "scanner_app" | "manual";
+  checked_in_at: string;
+  checked_in_date: string;
+}
+
+export async function recordLocalCheckInHistory(
+  db: SQLite.SQLiteDatabase,
+  row: LocalCheckInRecord,
+): Promise<void> {
+  await db.runAsync(
+    `INSERT OR REPLACE INTO local_check_ins (
+      client_id, member_id, member_code, full_name,
+      outcome, source, checked_in_at, checked_in_date
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?);`,
+    row.client_id,
+    row.member_id,
+    row.member_code,
+    row.full_name,
+    row.outcome,
+    row.source,
+    row.checked_in_at,
+    row.checked_in_date,
+  );
+}
+
+export async function getLastLocalCheckIn(
+  db: SQLite.SQLiteDatabase,
+): Promise<LocalCheckInRecord | null> {
+  return db.getFirstAsync<LocalCheckInRecord>(
+    "SELECT * FROM local_check_ins ORDER BY checked_in_at DESC LIMIT 1;",
+  );
+}
+
+export async function getTodayMemberCheckInSummary(
+  db: SQLite.SQLiteDatabase,
+  memberId: string,
+  todayIso: string,
+): Promise<{
+  countToday: number;
+  lastTodayCheckIn: LocalCheckInRecord | null;
+}> {
+  const [countRow, lastRow] = await Promise.all([
+    db.getFirstAsync<{ n: number }>(
+      "SELECT count(*) AS n FROM local_check_ins WHERE member_id = ? AND checked_in_date = ?;",
+      memberId,
+      todayIso,
+    ),
+    db.getFirstAsync<LocalCheckInRecord>(
+      "SELECT * FROM local_check_ins WHERE member_id = ? AND checked_in_date = ? ORDER BY checked_in_at DESC LIMIT 1;",
+      memberId,
+      todayIso,
+    ),
+  ]);
+  return {
+    countToday: countRow?.n ?? 0,
+    lastTodayCheckIn: lastRow ?? null,
+  };
+}
+
+export async function isCheckInUnsynced(
+  db: SQLite.SQLiteDatabase,
+  clientId: string,
+): Promise<boolean> {
+  const row = await db.getFirstAsync<{ n: number }>(
+    "SELECT count(*) AS n FROM unsynced_check_ins WHERE client_id = ?;",
+    clientId,
+  );
+  return (row?.n ?? 0) > 0;
+}
+
+export async function deleteLocalCheckInHistory(
+  db: SQLite.SQLiteDatabase,
+  clientId: string,
+  memberCode: string,
+): Promise<void> {
+  await db.runAsync("DELETE FROM local_check_ins WHERE client_id = ?;", clientId);
+  const previous = await db.getFirstAsync<{ checked_in_at: string }>(
+    "SELECT checked_in_at FROM local_check_ins WHERE member_code = ? ORDER BY checked_in_at DESC LIMIT 1;",
+    memberCode,
+  );
+  if (previous) {
+    await upsertLocalRecentScan(db, memberCode, previous.checked_in_at);
+  } else {
+    await db.runAsync(
+      "DELETE FROM local_recent_scans WHERE member_code = ?;",
+      memberCode,
+    );
+  }
 }

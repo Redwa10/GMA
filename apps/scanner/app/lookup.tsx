@@ -1,7 +1,10 @@
-import { calculateMembershipStatus, todayInGymTz } from "@gympass/shared";
-import { useAudioPlayer } from "expo-audio";
-import { useRouter } from "expo-router";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  calculateMembershipStatus,
+  todayInGymTz,
+  type MemberAccessStatus,
+} from "@gympass/shared";
+import { useFocusEffect, useRouter } from "expo-router";
+import { useCallback, useMemo, useState } from "react";
 import {
   FlatList,
   Image,
@@ -12,15 +15,7 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { ScanResultOverlay } from "@/components/ScanResultOverlay";
-import {
-  evaluateCachedMember,
-  formatEthiopianDate,
-  getInitials,
-  recordLocalAndTrySyncCheckIn,
-  type EvaluatedScanResult,
-} from "@/lib/checkin";
-import { AUTO_RESET_RESULT_MS } from "@/lib/constants";
+import { formatEthiopianDate, getInitials } from "@/lib/checkin";
 import {
   getCachedGymSettings,
   getGymDb,
@@ -31,33 +26,30 @@ import {
 import { useSession } from "@/lib/session";
 import { colors, ui } from "@/lib/theme";
 
-const admittedSound = require("../assets/sounds/admitted.wav");
-const warningSound = require("../assets/sounds/warning.wav");
-const alertSound = require("../assets/sounds/alert.wav");
+type FilterChip = "all" | "active" | "expiring" | "expired";
+
+const CHIPS: Array<{ key: FilterChip; label: string }> = [
+  { key: "all", label: "All" },
+  { key: "active", label: "Active" },
+  { key: "expiring", label: "Expiring" },
+  { key: "expired", label: "Expired" },
+];
 
 export default function LookupScreen() {
   const router = useRouter();
   const { selectedGym } = useSession();
 
-  const admittedPlayer = useAudioPlayer(admittedSound);
-  const warningPlayer = useAudioPlayer(warningSound);
-  const alertPlayer = useAudioPlayer(alertSound);
-
   const [query, setQuery] = useState("");
+  const [chip, setChip] = useState<FilterChip>("all");
   const [members, setMembers] = useState<CachedMember[]>([]);
   const [gymSettings, setGymSettings] = useState<CachedGymSettings | null>(null);
-  const [activeResult, setActiveResult] = useState<EvaluatedScanResult | null>(
-    null,
-  );
-  const [submitting, setSubmitting] = useState(false);
-  const resetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const runSearch = useCallback(
     async (q: string) => {
       if (!selectedGym) return;
       const db = await getGymDb(selectedGym.gymId);
       const [rows, gym] = await Promise.all([
-        searchCachedMembers(db, q, 40),
+        searchCachedMembers(db, q, 80),
         gymSettings ? Promise.resolve(gymSettings) : getCachedGymSettings(db),
       ]);
       if (gym && !gymSettings) setGymSettings(gym);
@@ -66,121 +58,36 @@ export default function LookupScreen() {
     [gymSettings, selectedGym],
   );
 
-  useEffect(() => {
-    void runSearch(query);
-  }, [query, runSearch]);
-
-  useEffect(() => {
-    return () => {
-      if (resetTimerRef.current) clearTimeout(resetTimerRef.current);
-    };
-  }, []);
-
-  const clearResult = useCallback(() => {
-    if (resetTimerRef.current) {
-      clearTimeout(resetTimerRef.current);
-      resetTimerRef.current = null;
-    }
-    setActiveResult(null);
-    setSubmitting(false);
-  }, []);
-
-  const playChime = useCallback(
-    (kind: EvaluatedScanResult["kind"]) => {
-      try {
-        const player =
-          kind === "green"
-            ? admittedPlayer
-            : kind === "orange"
-              ? warningPlayer
-              : alertPlayer;
-        void player.seekTo(0).then(() => {
-          player.play();
-        });
-      } catch {
-        // Best-effort sound
-      }
-    },
-    [admittedPlayer, alertPlayer, warningPlayer],
+  useFocusEffect(
+    useCallback(() => {
+      void runSearch(query);
+    }, [query, runSearch]),
   );
-
-  async function handleSelectMember(member: CachedMember) {
-    if (!selectedGym) return;
-    const evaluated = await evaluateCachedMember(
-      selectedGym.gymId,
-      member,
-      gymSettings ?? undefined,
-    );
-    setActiveResult(evaluated);
-    playChime(evaluated.kind);
-
-    if (evaluated.kind === "green") {
-      await recordLocalAndTrySyncCheckIn({
-        gymId: selectedGym.gymId,
-        member: evaluated.member,
-        outcome: "admitted",
-        source: "manual",
-        clientStatus: evaluated.statusResult.status,
-      });
-      resetTimerRef.current = setTimeout(clearResult, AUTO_RESET_RESULT_MS);
-    } else if (evaluated.kind === "blue") {
-      resetTimerRef.current = setTimeout(clearResult, AUTO_RESET_RESULT_MS);
-    }
-  }
-
-  async function handleOrangeContinue() {
-    if (!selectedGym || !activeResult || activeResult.kind !== "orange") return;
-    setSubmitting(true);
-    try {
-      await recordLocalAndTrySyncCheckIn({
-        gymId: selectedGym.gymId,
-        member: activeResult.member,
-        outcome: "admitted",
-        source: "manual",
-        clientStatus: activeResult.statusResult.status,
-      });
-    } finally {
-      clearResult();
-    }
-  }
-
-  async function handleRedCancel() {
-    if (!selectedGym || !activeResult || activeResult.kind !== "red") return;
-    setSubmitting(true);
-    try {
-      await recordLocalAndTrySyncCheckIn({
-        gymId: selectedGym.gymId,
-        member: activeResult.member,
-        outcome: "denied",
-        source: "manual",
-        clientStatus: activeResult.statusResult.status,
-      });
-    } finally {
-      clearResult();
-    }
-  }
-
-  async function handleRedAllowOnce(reason: string) {
-    if (!selectedGym || !activeResult || activeResult.kind !== "red") return;
-    setSubmitting(true);
-    try {
-      await recordLocalAndTrySyncCheckIn({
-        gymId: selectedGym.gymId,
-        member: activeResult.member,
-        outcome: "override",
-        overrideReason: reason,
-        source: "manual",
-        clientStatus: activeResult.statusResult.status,
-      });
-    } finally {
-      clearResult();
-    }
-  }
-
-  if (!selectedGym) return null;
 
   const timezone = gymSettings?.timezone || "Africa/Addis_Ababa";
   const today = todayInGymTz(timezone);
+
+  const enriched = useMemo(() => {
+    return members
+      .map((item) => {
+        const st = calculateMembershipStatus({
+          effectiveEndDate: item.effective_end_date,
+          today,
+          expiringThresholdDays: gymSettings?.expiring_threshold_days,
+          graceDays: gymSettings?.grace_days,
+        });
+        return { item, st };
+      })
+      .filter(({ st }) => {
+        if (chip === "all") return true;
+        if (chip === "expiring") {
+          return st.status === "expiring" || st.status === "grace";
+        }
+        return st.status === (chip as MemberAccessStatus);
+      });
+  }, [chip, gymSettings?.expiring_threshold_days, gymSettings?.grace_days, members, today]);
+
+  if (!selectedGym) return null;
 
   return (
     <SafeAreaView style={ui.screen}>
@@ -188,7 +95,7 @@ export default function LookupScreen() {
         <Pressable style={styles.backBtn} onPress={() => router.back()}>
           <Text style={styles.backText}>← Back to Scanner</Text>
         </Pressable>
-        <Text style={styles.title}>Manual Member Lookup</Text>
+        <Text style={styles.title}>Member Search</Text>
       </View>
 
       <View style={styles.searchWrap}>
@@ -202,28 +109,38 @@ export default function LookupScreen() {
           autoCapitalize="none"
           autoCorrect={false}
         />
+
+        <View style={styles.chipsRow}>
+          {CHIPS.map((c) => {
+            const active = chip === c.key;
+            return (
+              <Pressable
+                key={c.key}
+                style={[styles.chip, active && styles.chipActive]}
+                onPress={() => setChip(c.key)}
+              >
+                <Text style={[styles.chipText, active && styles.chipTextActive]}>
+                  {c.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
       </View>
 
       <FlatList
-        data={members}
-        keyExtractor={(item) => item.id}
+        data={enriched}
+        keyExtractor={({ item }) => item.id}
         contentContainerStyle={{ padding: 16, gap: 10 }}
         ListEmptyComponent={
           <View style={styles.emptyBox}>
             <Text style={styles.emptyTitle}>No cached members match</Text>
             <Text style={ui.body}>
-              Try another name, phone number, or M-code.
+              Try another name, phone number, M-code, or status filter.
             </Text>
           </View>
         }
-        renderItem={({ item }) => {
-          const st = calculateMembershipStatus({
-            effectiveEndDate: item.effective_end_date,
-            today,
-            expiringThresholdDays: gymSettings?.expiring_threshold_days,
-            graceDays: gymSettings?.grace_days,
-          });
-
+        renderItem={({ item: { item, st } }) => {
           const pill =
             st.status === "active"
               ? { bg: "#dcfce7", text: "#15803d", label: `${st.daysLeft}d left` }
@@ -241,7 +158,7 @@ export default function LookupScreen() {
                 styles.rowCard,
                 pressed && { opacity: 0.85 },
               ]}
-              onPress={() => void handleSelectMember(item)}
+              onPress={() => router.push(`/member/${item.id}`)}
             >
               {item.photo_local_uri ? (
                 <Image
@@ -280,18 +197,6 @@ export default function LookupScreen() {
           );
         }}
       />
-
-      {activeResult ? (
-        <ScanResultOverlay
-          result={activeResult}
-          submitting={submitting}
-          onReset={clearResult}
-          onOrangeContinue={() => void handleOrangeContinue()}
-          onRedCancel={() => void handleRedCancel()}
-          onRedAllowOnce={(reason) => void handleRedAllowOnce(reason)}
-          onOpenLookup={clearResult}
-        />
-      ) : null}
     </SafeAreaView>
   );
 }
@@ -320,6 +225,29 @@ const styles = StyleSheet.create({
   searchWrap: {
     paddingHorizontal: 16,
     paddingBottom: 8,
+    gap: 10,
+  },
+  chipsRow: {
+    flexDirection: "row",
+    gap: 8,
+    flexWrap: "wrap",
+  },
+  chip: {
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: 999,
+    backgroundColor: colors.surfaceContainer,
+  },
+  chipActive: {
+    backgroundColor: colors.primary,
+  },
+  chipText: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: colors.onSurfaceVariant,
+  },
+  chipTextActive: {
+    color: colors.onPrimary,
   },
   emptyBox: {
     padding: 32,
