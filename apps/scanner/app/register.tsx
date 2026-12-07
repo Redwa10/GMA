@@ -5,8 +5,6 @@ import { useRouter } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
-  KeyboardAvoidingView,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -161,6 +159,7 @@ export default function RegisterMemberScreen() {
     return (
       <SafeAreaView style={ui.screen}>
         <ScrollView
+          style={{ flex: 1 }}
           contentContainerStyle={ui.scrollContent}
           keyboardShouldPersistTaps="handled"
         >
@@ -210,14 +209,12 @@ export default function RegisterMemberScreen() {
 
   return (
     <SafeAreaView style={ui.screen}>
-      <KeyboardAvoidingView
+      <ScrollView
         style={{ flex: 1 }}
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
+        contentContainerStyle={ui.scrollContent}
+        keyboardShouldPersistTaps="handled"
+        automaticallyAdjustKeyboardInsets
       >
-        <ScrollView
-          contentContainerStyle={ui.scrollContent}
-          keyboardShouldPersistTaps="handled"
-        >
         <Pressable style={styles.backBtn} onPress={() => router.back()}>
           <Text style={styles.backText}>← Cancel</Text>
         </Pressable>
@@ -378,8 +375,7 @@ export default function RegisterMemberScreen() {
             <Text style={ui.primaryButtonText}>Register Member</Text>
           )}
         </Pressable>
-        </ScrollView>
-      </KeyboardAvoidingView>
+      </ScrollView>
     </SafeAreaView>
   );
 }

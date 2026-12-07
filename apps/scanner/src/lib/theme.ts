@@ -35,7 +35,7 @@ export const ui = StyleSheet.create({
   scrollContent: {
     flexGrow: 1,
     padding: 24,
-    paddingBottom: 48,
+    paddingBottom: 96,
     gap: 16,
   },
   card: {

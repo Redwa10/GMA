@@ -5,8 +5,6 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
-  KeyboardAvoidingView,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -171,14 +169,12 @@ export default function RenewMemberScreen() {
 
   return (
     <SafeAreaView style={ui.screen}>
-      <KeyboardAvoidingView
+      <ScrollView
         style={{ flex: 1 }}
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
+        contentContainerStyle={ui.scrollContent}
+        keyboardShouldPersistTaps="handled"
+        automaticallyAdjustKeyboardInsets
       >
-        <ScrollView
-          contentContainerStyle={ui.scrollContent}
-          keyboardShouldPersistTaps="handled"
-        >
         <Pressable style={styles.backBtn} onPress={() => router.back()}>
           <Text style={styles.backText}>← Cancel</Text>
         </Pressable>
@@ -332,8 +328,7 @@ export default function RenewMemberScreen() {
             <Text style={ui.primaryButtonText}>Confirm Renewal</Text>
           )}
         </Pressable>
-        </ScrollView>
-      </KeyboardAvoidingView>
+      </ScrollView>
     </SafeAreaView>
   );
 }

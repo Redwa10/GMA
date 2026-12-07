@@ -74,6 +74,7 @@ export default function SettingsScreen() {
   return (
     <SafeAreaView style={ui.screen}>
       <ScrollView
+        style={{ flex: 1 }}
         contentContainerStyle={ui.scrollContent}
         keyboardShouldPersistTaps="handled"
       >
