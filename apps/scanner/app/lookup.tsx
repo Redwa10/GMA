@@ -92,9 +92,17 @@ export default function LookupScreen() {
   return (
     <SafeAreaView style={ui.screen}>
       <View style={styles.topBar}>
-        <Pressable style={styles.backBtn} onPress={() => router.back()}>
-          <Text style={styles.backText}>← Back to Scanner</Text>
-        </Pressable>
+        <View style={styles.topRow}>
+          <Pressable style={styles.backBtn} onPress={() => router.back()}>
+            <Text style={styles.backText}>← Back to Scanner</Text>
+          </Pressable>
+          <Pressable
+            style={styles.registerBtn}
+            onPress={() => router.push("/register")}
+          >
+            <Text style={styles.registerBtnText}>+ Register</Text>
+          </Pressable>
+        </View>
         <Text style={styles.title}>Member Search</Text>
       </View>
 
@@ -207,6 +215,22 @@ const styles = StyleSheet.create({
     paddingTop: 12,
     paddingBottom: 8,
     gap: 6,
+  },
+  topRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  registerBtn: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 999,
+    backgroundColor: colors.primary,
+  },
+  registerBtnText: {
+    color: colors.onPrimary,
+    fontSize: 12,
+    fontWeight: "700",
   },
   backBtn: {
     alignSelf: "flex-start",

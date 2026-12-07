@@ -32,6 +32,12 @@ export const ui = StyleSheet.create({
     padding: 24,
     gap: 16,
   },
+  scrollContent: {
+    flexGrow: 1,
+    padding: 24,
+    paddingBottom: 48,
+    gap: 16,
+  },
   card: {
     backgroundColor: colors.surfaceLowest,
     borderRadius: 16,

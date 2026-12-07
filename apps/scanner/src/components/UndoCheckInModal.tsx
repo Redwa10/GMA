@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   Modal,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -65,7 +66,11 @@ export function UndoCheckInModal({
       onRequestClose={onClose}
     >
       <View style={styles.backdrop}>
-        <View style={styles.card}>
+        <ScrollView
+          style={{ maxHeight: "90%", flexGrow: 0 }}
+          contentContainerStyle={styles.card}
+          keyboardShouldPersistTaps="handled"
+        >
           <Text style={styles.title}>Undo Check-In</Text>
           <Text style={styles.sub}>
             {memberName} ({memberCode})
@@ -129,7 +134,7 @@ export function UndoCheckInModal({
               )}
             </Pressable>
           </View>
-        </View>
+        </ScrollView>
       </View>
     </Modal>
   );

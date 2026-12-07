@@ -73,7 +73,10 @@ export default function SettingsScreen() {
 
   return (
     <SafeAreaView style={ui.screen}>
-      <ScrollView contentContainerStyle={ui.container}>
+      <ScrollView
+        contentContainerStyle={ui.scrollContent}
+        keyboardShouldPersistTaps="handled"
+      >
         <Pressable style={styles.backBtn} onPress={() => router.back()}>
           <Text style={styles.backText}>← Back to Scanner</Text>
         </Pressable>

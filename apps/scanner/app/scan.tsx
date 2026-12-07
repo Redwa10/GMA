@@ -465,6 +465,13 @@ export default function ScanScreen() {
 
           <Pressable
             style={styles.smallAction}
+            onPress={() => router.push("/register")}
+          >
+            <Text style={styles.smallActionText}>+ Register</Text>
+          </Pressable>
+
+          <Pressable
+            style={styles.smallAction}
             onPress={() => router.push("/settings")}
           >
             <Text style={styles.smallActionText}>Settings</Text>
@@ -492,6 +499,10 @@ export default function ScanScreen() {
           onOrangeContinue={() => void handleOrangeContinue()}
           onRedCancel={() => void handleRedCancel()}
           onRedAllowOnce={(reason) => void handleRedAllowOnce(reason)}
+          onRenew={(memberId) => {
+            clearResult();
+            router.push(`/renew/${memberId}`);
+          }}
           onOpenLookup={() => {
             clearResult();
             router.push("/lookup");

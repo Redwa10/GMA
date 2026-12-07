@@ -344,7 +344,10 @@ export default function MemberQuickViewScreen() {
 
   return (
     <SafeAreaView style={ui.screen}>
-      <ScrollView contentContainerStyle={ui.container}>
+      <ScrollView
+        contentContainerStyle={ui.scrollContent}
+        keyboardShouldPersistTaps="handled"
+      >
         <Pressable style={styles.backBtn} onPress={() => router.back()}>
           <Text style={styles.backText}>← Back to Search</Text>
         </Pressable>
@@ -434,6 +437,13 @@ export default function MemberQuickViewScreen() {
           <Text style={ui.primaryButtonText}>Manual Check-In</Text>
         </Pressable>
 
+        <Pressable
+          style={ui.secondaryButton}
+          onPress={() => router.push(`/renew/${member.id}`)}
+        >
+          <Text style={ui.secondaryButtonText}>Record renewal</Text>
+        </Pressable>
+
         {canUndoToday ? (
           <Pressable
             style={styles.undoBtn}
@@ -467,6 +477,10 @@ export default function MemberQuickViewScreen() {
           onOrangeContinue={() => void handleOrangeContinue()}
           onRedCancel={() => void handleRedCancel()}
           onRedAllowOnce={(reason) => void handleRedAllowOnce(reason)}
+          onRenew={(memberId) => {
+            clearResult();
+            router.push(`/renew/${memberId}`);
+          }}
           onOpenLookup={clearResult}
         />
       ) : null}

@@ -400,3 +400,65 @@ export async function deleteLocalCheckInHistory(
     );
   }
 }
+
+export async function listCachedPlans(
+  db: SQLite.SQLiteDatabase,
+): Promise<CachedPlan[]> {
+  return db.getAllAsync<CachedPlan>("SELECT * FROM plans ORDER BY name ASC;");
+}
+
+export async function updateMemberRenewalCache(
+  db: SQLite.SQLiteDatabase,
+  params: {
+    memberId: string;
+    planName: string;
+    effectiveEndDate: string;
+    updatedAt: string;
+  },
+): Promise<void> {
+  await db.runAsync(
+    `UPDATE members
+     SET plan_name = ?,
+         effective_end_date = ?,
+         updated_at = ?
+     WHERE id = ?;`,
+    params.planName,
+    params.effectiveEndDate,
+    params.updatedAt,
+    params.memberId,
+  );
+}
+
+export async function upsertRegisteredMemberCache(
+  db: SQLite.SQLiteDatabase,
+  params: {
+    id: string;
+    member_code: string;
+    full_name: string;
+    phone: string;
+    plan_name: string;
+    effective_end_date: string;
+    updated_at: string;
+  },
+): Promise<void> {
+  await db.runAsync(
+    `INSERT INTO members (
+      id, member_code, full_name, phone, photo_path, photo_local_uri,
+      plan_name, effective_end_date, updated_at
+    ) VALUES (?, ?, ?, ?, NULL, NULL, ?, ?, ?)
+    ON CONFLICT(id) DO UPDATE SET
+      member_code = excluded.member_code,
+      full_name = excluded.full_name,
+      phone = excluded.phone,
+      plan_name = excluded.plan_name,
+      effective_end_date = excluded.effective_end_date,
+      updated_at = excluded.updated_at;`,
+    params.id,
+    params.member_code,
+    params.full_name,
+    params.phone,
+    params.plan_name,
+    params.effective_end_date,
+    params.updated_at,
+  );
+}

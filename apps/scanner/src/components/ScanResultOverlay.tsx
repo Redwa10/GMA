@@ -3,6 +3,7 @@ import {
   Image,
   Modal,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -26,6 +27,7 @@ interface ScanResultOverlayProps {
   onOrangeContinue: () => void;
   onRedCancel: () => void;
   onRedAllowOnce: (reason: string) => void;
+  onRenew?: (memberId: string) => void;
   onOpenLookup: () => void;
 }
 
@@ -44,6 +46,7 @@ export function ScanResultOverlay({
   onOrangeContinue,
   onRedCancel,
   onRedAllowOnce,
+  onRenew,
   onOpenLookup,
 }: ScanResultOverlayProps) {
   const [allowOnceOpen, setAllowOnceOpen] = useState(false);
@@ -140,7 +143,11 @@ export function ScanResultOverlay({
 
   return (
     <View style={[styles.backdrop, { backgroundColor: theme.bg }]}>
-      <View style={styles.card}>
+      <ScrollView
+        style={styles.cardScroll}
+        contentContainerStyle={styles.card}
+        keyboardShouldPersistTaps="handled"
+      >
         <View style={styles.badgeRow}>
           <View style={[styles.badge, { backgroundColor: theme.badgeBg }]}>
             <Text style={[styles.badgeText, { color: theme.badgeText }]}>
@@ -188,19 +195,39 @@ export function ScanResultOverlay({
           ) : null}
 
           {result.kind === "orange" ? (
-            <Pressable
-              style={[styles.primaryBtn, submitting && { opacity: 0.6 }]}
-              onPress={onOrangeContinue}
-              disabled={submitting}
-            >
-              <Text style={styles.primaryBtnText}>
-                {submitting ? "Recording..." : "Continue"}
-              </Text>
-            </Pressable>
+            <>
+              <Pressable
+                style={[styles.primaryBtn, submitting && { opacity: 0.6 }]}
+                onPress={onOrangeContinue}
+                disabled={submitting}
+              >
+                <Text style={styles.primaryBtnText}>
+                  {submitting ? "Recording..." : "Continue"}
+                </Text>
+              </Pressable>
+              {onRenew ? (
+                <Pressable
+                  style={styles.secondaryBtn}
+                  onPress={() => onRenew(member.id)}
+                  disabled={submitting}
+                >
+                  <Text style={styles.secondaryBtnText}>Record renewal</Text>
+                </Pressable>
+              ) : null}
+            </>
           ) : null}
 
           {result.kind === "red" ? (
             <>
+              {onRenew ? (
+                <Pressable
+                  style={styles.primaryBtn}
+                  onPress={() => onRenew(member.id)}
+                  disabled={submitting}
+                >
+                  <Text style={styles.primaryBtnText}>Renew now</Text>
+                </Pressable>
+              ) : null}
               <Pressable
                 style={[styles.secondaryBtn, submitting && { opacity: 0.6 }]}
                 onPress={() => setAllowOnceOpen(true)}
@@ -220,7 +247,7 @@ export function ScanResultOverlay({
             </>
           ) : null}
         </View>
-      </View>
+      </ScrollView>
 
       {/* Allow Once Modal */}
       <Modal
@@ -230,7 +257,11 @@ export function ScanResultOverlay({
         onRequestClose={() => setAllowOnceOpen(false)}
       >
         <View style={styles.modalBackdrop}>
-          <View style={styles.modalCard}>
+          <ScrollView
+            style={styles.cardScroll}
+            contentContainerStyle={styles.modalCard}
+            keyboardShouldPersistTaps="handled"
+          >
             <Text style={styles.modalTitle}>Allow once (Override)</Text>
             <Text style={styles.meta}>
               A reason is required and logged to the gym audit trail.
@@ -293,7 +324,7 @@ export function ScanResultOverlay({
                 <Text style={styles.primaryBtnText}>Admit Once</Text>
               </Pressable>
             </View>
-          </View>
+          </ScrollView>
         </View>
       </Modal>
     </View>
@@ -310,6 +341,10 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     padding: 20,
     zIndex: 30,
+  },
+  cardScroll: {
+    maxHeight: "90%",
+    flexGrow: 0,
   },
   card: {
     backgroundColor: colors.surfaceLowest,
