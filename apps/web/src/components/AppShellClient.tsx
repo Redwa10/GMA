@@ -121,7 +121,7 @@ export function AppShellClient({
               {activeMembership.gym.name}
             </span>
             <span className="text-[11px] font-bold text-on-surface-variant uppercase tracking-wider truncate">
-              GymPass Portal
+              GymLink Portal
             </span>
           </div>
         </div>

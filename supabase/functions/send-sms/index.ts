@@ -93,7 +93,7 @@ Deno.serve(async (req) => {
       from: Deno.env.get("AFROMESSAGE_FROM") || undefined,
       sender: Deno.env.get("AFROMESSAGE_SENDER_ID"),
       to: phone,
-      message: `Your GymPass verification code is ${otp}.`,
+      message: `Your GymLink verification code is ${otp}.`,
     }),
   });
 

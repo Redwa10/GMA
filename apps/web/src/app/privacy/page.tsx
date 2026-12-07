@@ -2,9 +2,9 @@ import Link from "next/link";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "Privacy Policy — GymPass",
+  title: "Privacy Policy — GymLink",
   description:
-    "Privacy Policy for GymPass and the GymPass Scanner Android application.",
+    "Privacy Policy for GymLink and the GymLink Scanner Android application.",
 };
 
 export default function PrivacyPolicyPage() {
@@ -13,7 +13,7 @@ export default function PrivacyPolicyPage() {
       <div className="max-w-3xl mx-auto bg-white rounded-2xl shadow-[0_1px_4px_rgba(15,23,42,0.06)] p-6 sm:p-10 flex flex-col gap-6">
         <header className="border-b border-[#e3e2e2] pb-5">
           <p className="text-[11px] font-bold uppercase tracking-wider text-[#006a63] mb-1">
-            GymPass &bull; Legal
+            GymLink &bull; Legal
           </p>
           <h1 className="text-[28px] sm:text-[32px] font-extrabold tracking-tight">
             Privacy Policy
@@ -28,9 +28,9 @@ export default function PrivacyPolicyPage() {
             1. Overview
           </h2>
           <p>
-            GymPass provides membership management and front-desk check-in tools
-            for local gyms in Ethiopia, including the GymPass web dashboard and
-            the GymPass Scanner Android application. This policy explains what
+            GymLink provides membership management and front-desk check-in tools
+            for local gyms in Ethiopia, including the GymLink web dashboard and
+            the GymLink Scanner Android application. This policy explains what
             data is processed, how permissions are used, and how users can
             request data deletion.
           </p>
@@ -41,7 +41,7 @@ export default function PrivacyPolicyPage() {
             2. Camera Permission (On-Device QR Scanning Only)
           </h2>
           <p>
-            The GymPass Scanner app requests Android{" "}
+            The GymLink Scanner app requests Android{" "}
             <code className="px-1.5 py-0.5 rounded bg-[#f5f3f3] text-[13px]">
               CAMERA
             </code>{" "}
@@ -57,7 +57,7 @@ export default function PrivacyPolicyPage() {
             3. Account &amp; Gym Operational Data
           </h2>
           <p>
-            To operate gym check-ins and membership tracking, GymPass processes
+            To operate gym check-ins and membership tracking, GymLink processes
             and stores the following operational records in Supabase, encrypted
             in transit over HTTPS/TLS:
           </p>
@@ -76,7 +76,7 @@ export default function PrivacyPolicyPage() {
             </li>
           </ul>
           <p>
-            GymPass Scanner caches the active gym&apos;s member list locally in
+            GymLink Scanner caches the active gym&apos;s member list locally in
             an on-device SQLite database so front-desk staff can verify
             check-ins offline and sync queued check-ins once connectivity
             returns.
@@ -88,7 +88,7 @@ export default function PrivacyPolicyPage() {
             4. No Third-Party Advertising or Cross-App Tracking
           </h2>
           <p>
-            GymPass contains <strong>zero third-party advertising SDKs</strong>,
+            GymLink contains <strong>zero third-party advertising SDKs</strong>,
             data brokers, or cross-app behavioral tracking SDKs. Operational
             data is never sold or shared with third-party marketers.
           </p>
@@ -99,14 +99,14 @@ export default function PrivacyPolicyPage() {
             5. Account &amp; Data Deletion Requests
           </h2>
           <p>
-            Because GymPass supports authenticated accounts, users may request
+            Because GymLink supports authenticated accounts, users may request
             deletion of their account and personal data as follows:
           </p>
           <ul className="list-disc pl-6 flex flex-col gap-1.5">
             <li>
               <strong>Gym Members:</strong> Ask your gym&apos;s front desk or
               owner to deactivate and anonymize your member profile, or submit a
-              deletion request directly inside the GymPass Member App account
+              deletion request directly inside the GymLink Member App account
               settings. Once no active membership remains (or upon owner
               approval), your login is unlinked and your personal details and
               profile photo are anonymized/removed.
@@ -114,14 +114,14 @@ export default function PrivacyPolicyPage() {
             <li>
               <strong>Gym Staff &amp; Owners:</strong> Gym owners can
               deactivate staff accounts immediately from the Staff Directory in
-              the GymPass web dashboard, which revokes access and active
+              the GymLink web dashboard, which revokes access and active
               sessions. To request full deletion of a gym owner or staff auth
-              account, contact your gym administrator or GymPass support at{" "}
+              account, contact your gym administrator or GymLink support at{" "}
               <a
-                href="mailto:support@gympass.et"
+                href="mailto:support@gymlink.et"
                 className="text-[#006a63] font-semibold underline"
               >
-                support@gympass.et
+                support@gymlink.et
               </a>{" "}
               with your registered phone number and gym name.
             </li>
@@ -129,7 +129,7 @@ export default function PrivacyPolicyPage() {
         </section>
 
         <footer className="border-t border-[#e3e2e2] pt-5 flex items-center justify-between text-[13px] text-[#6c7a77]">
-          <span>GymPass</span>
+          <span>GymLink</span>
           <Link href="/terms" className="text-[#006a63] font-semibold underline">
             Terms &amp; Conditions
           </Link>

@@ -37,7 +37,7 @@ export const ALLOW_ONCE_PRESET_REASONS = [
   "Owner approved",
 ] as const;
 
-export const DEFAULT_WEB_URL = "https://gympass-web.vercel.app";
+export const DEFAULT_WEB_URL = "https://gymlink-web.vercel.app";
 
 export function getWebBaseUrl(): string {
   const configured = process.env.EXPO_PUBLIC_WEB_URL?.trim();

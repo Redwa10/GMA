@@ -1,8 +1,8 @@
 {
   "expo": {
-    "name": "GymPass Scanner",
-    "slug": "gympass-scanner",
-    "scheme": "gympass-scanner",
+    "name": "GymLink Scanner",
+    "slug": "gymlink-scanner",
+    "scheme": "gymlink-scanner",
     "version": "1.0.0",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
@@ -15,7 +15,7 @@
       "fallbackToCacheTimeout": 0
     },
     "android": {
-      "package": "com.gympass.scanner",
+      "package": "com.gymlink.scanner",
       "versionCode": 1,
       "permissions": ["android.permission.CAMERA"],
       "blockedPermissions": ["android.permission.RECORD_AUDIO"]
@@ -26,7 +26,7 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "Allow GymPass Scanner to use the camera to scan member QR codes at check-in."
+          "cameraPermission": "Allow GymLink Scanner to use the camera to scan member QR codes at check-in."
         }
       ]
     ],

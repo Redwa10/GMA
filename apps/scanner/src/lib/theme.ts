@@ -1,6 +1,6 @@
 import { StyleSheet } from "react-native";
 
-// Color tokens mirror the GymPass web design system (docs/design/web app).
+// Color tokens mirror the GymLink web design system (docs/design/web app).
 export const colors = {
   primary: "#006a63",
   primaryContainer: "#09b4a8",

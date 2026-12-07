@@ -3,7 +3,7 @@ import { PwaRegistrar } from "@/components/PwaRegistrar";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "GymPass — Gym Operations & Staff Portal",
+  title: "GymLink — Gym Operations & Staff Portal",
   description: "Multi-tenant gym management, check-in, and billing portal.",
   icons: {
     icon: [
@@ -14,7 +14,7 @@ export const metadata: Metadata = {
   },
   appleWebApp: {
     capable: true,
-    title: "GymPass",
+    title: "GymLink",
     statusBarStyle: "default",
   },
 };

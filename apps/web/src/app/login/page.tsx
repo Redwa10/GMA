@@ -108,7 +108,7 @@ export default function LoginPage() {
           </div>
           <div className="flex flex-col">
             <span className="text-[18px] font-extrabold tracking-tight text-on-surface leading-tight">
-              GymPass
+              GymLink
             </span>
             <span className="text-[11px] font-bold uppercase tracking-wider text-on-surface-variant">
               Owner &amp; Staff Sign-In

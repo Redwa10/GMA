@@ -85,7 +85,7 @@ export default function LoginScreen() {
       >
         <View style={[ui.container, { justifyContent: "center" }]}>
           <View style={{ gap: 6 }}>
-            <Text style={ui.eyebrow}>GymPass Scanner</Text>
+            <Text style={ui.eyebrow}>GymLink Scanner</Text>
             <Text style={ui.title}>Staff sign in</Text>
             <Text style={ui.body}>
               {step === "phone"

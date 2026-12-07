@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 export default async function manifest(): Promise<MetadataRoute.Manifest> {
   const branding = await getActivePwaGymBranding();
 
-  const appName = branding?.name ?? "GymPass";
+  const appName = branding?.name ?? "GymLink";
   const shortName =
     branding?.name && branding.name.length > 18
       ? `${branding.name.slice(0, 17).trimEnd()}\u2026`

@@ -41,7 +41,7 @@ export default function UpdateRequiredScreen() {
       <View style={[ui.container, { justifyContent: "center" }]}>
         <View style={ui.card}>
           <Text style={ui.eyebrow}>Update Required</Text>
-          <Text style={ui.title}>Please update GymPass Scanner</Text>
+          <Text style={ui.title}>Please update GymLink Scanner</Text>
           <Text style={ui.body}>
             This version (v{currentVersion}) is older than the minimum required
             version{minVersion ? ` (v${minVersion})` : ""}. Install the latest
