@@ -31,7 +31,7 @@ export interface CachedGymSettings {
   duplicate_scan_window_mins: number;
 }
 
-const SCHEMA_VERSION = 1;
+const SCHEMA_VERSION = 2;
 
 let dbPromise: Promise<SQLite.SQLiteDatabase> | null = null;
 
@@ -113,6 +113,12 @@ async function migrate(db: SQLite.SQLiteDatabase): Promise<void> {
       created_at TEXT NOT NULL
     );
 
+    -- Tracks recent admitted/override scans on this device for local duplicate window checks.
+    CREATE TABLE IF NOT EXISTS local_recent_scans (
+      member_code TEXT PRIMARY KEY NOT NULL,
+      checked_in_at TEXT NOT NULL
+    );
+
     PRAGMA user_version = ${SCHEMA_VERSION};
   `);
 }
@@ -152,4 +158,115 @@ export async function getCachedGymSettings(
 export async function countCachedMembers(db: SQLite.SQLiteDatabase): Promise<number> {
   const row = await db.getFirstAsync<{ n: number }>("SELECT count(*) AS n FROM members;");
   return row?.n ?? 0;
+}
+
+export async function findCachedMemberByCode(
+  db: SQLite.SQLiteDatabase,
+  memberCode: string,
+): Promise<CachedMember | null> {
+  return db.getFirstAsync<CachedMember>(
+    "SELECT * FROM members WHERE member_code = ? LIMIT 1;",
+    memberCode,
+  );
+}
+
+export async function searchCachedMembers(
+  db: SQLite.SQLiteDatabase,
+  query: string,
+  limit = 40,
+): Promise<CachedMember[]> {
+  const trimmed = query.trim();
+  if (!trimmed) {
+    return db.getAllAsync<CachedMember>(
+      "SELECT * FROM members ORDER BY full_name ASC LIMIT ?;",
+      limit,
+    );
+  }
+  const like = `%${trimmed}%`;
+  return db.getAllAsync<CachedMember>(
+    `SELECT * FROM members
+     WHERE full_name LIKE ? COLLATE NOCASE
+        OR phone LIKE ?
+        OR member_code LIKE ? COLLATE NOCASE
+     ORDER BY full_name ASC
+     LIMIT ?;`,
+    like,
+    like,
+    like,
+    limit,
+  );
+}
+
+export interface UnsyncedCheckInRow {
+  client_id: string;
+  member_code: string;
+  checked_in_at: string;
+  device_now: string;
+  source: "scanner_app" | "manual";
+  outcome: "admitted" | "override" | "denied";
+  override_reason: string | null;
+  client_status: string | null;
+  device_id: string | null;
+  created_at: string;
+}
+
+export async function enqueueCheckIn(
+  db: SQLite.SQLiteDatabase,
+  row: UnsyncedCheckInRow,
+): Promise<void> {
+  await db.runAsync(
+    `INSERT OR IGNORE INTO unsynced_check_ins (
+      client_id, member_code, checked_in_at, device_now,
+      source, outcome, override_reason, client_status, device_id, created_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);`,
+    row.client_id,
+    row.member_code,
+    row.checked_in_at,
+    row.device_now,
+    row.source,
+    row.outcome,
+    row.override_reason,
+    row.client_status,
+    row.device_id,
+    row.created_at,
+  );
+}
+
+export async function deleteUnsyncedCheckIn(
+  db: SQLite.SQLiteDatabase,
+  clientId: string,
+): Promise<void> {
+  await db.runAsync("DELETE FROM unsynced_check_ins WHERE client_id = ?;", clientId);
+}
+
+export async function countUnsyncedCheckIns(db: SQLite.SQLiteDatabase): Promise<number> {
+  const row = await db.getFirstAsync<{ n: number }>(
+    "SELECT count(*) AS n FROM unsynced_check_ins;",
+  );
+  return row?.n ?? 0;
+}
+
+export async function getLocalRecentScanAt(
+  db: SQLite.SQLiteDatabase,
+  memberCode: string,
+): Promise<string | null> {
+  const row = await db.getFirstAsync<{ checked_in_at: string }>(
+    "SELECT checked_in_at FROM local_recent_scans WHERE member_code = ? LIMIT 1;",
+    memberCode,
+  );
+  return row?.checked_in_at ?? null;
+}
+
+export async function upsertLocalRecentScan(
+  db: SQLite.SQLiteDatabase,
+  memberCode: string,
+  checkedInAt: string,
+): Promise<void> {
+  await db.runAsync(
+    `INSERT INTO local_recent_scans (member_code, checked_in_at)
+     VALUES (?, ?)
+     ON CONFLICT(member_code) DO UPDATE SET checked_in_at = excluded.checked_in_at;`,
+    memberCode,
+    checkedInAt,
+  );
 }

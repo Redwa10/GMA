@@ -7,9 +7,19 @@
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "android": {
-      "package": "com.gympass.scanner"
+      "package": "com.gympass.scanner",
+      "permissions": ["android.permission.CAMERA"]
     },
-    "plugins": ["expo-router", "expo-sqlite"],
+    "plugins": [
+      "expo-router",
+      "expo-sqlite",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Allow GymPass Scanner to use the camera to scan member QR codes."
+        }
+      ]
+    ],
     "experiments": {
       "typedRoutes": false
     }

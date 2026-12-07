@@ -14,3 +14,8 @@ export const PHOTO_DOWNLOAD_CONCURRENCY = 4;
 export const MEMBER_PHOTOS_BUCKET = "member-photos";
 
 export const SELECTED_GYM_STORAGE_KEY = "gympass_scanner_selected_gym_id";
+
+export const DEVICE_ID_STORAGE_KEY = "gympass_scanner_device_id";
+
+/** Auto-reset duration for Green and Blue scan result overlays (SPEC §6B). */
+export const AUTO_RESET_RESULT_MS = 2500;
