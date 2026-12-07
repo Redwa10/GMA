@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { getLastSyncAt } from "@/lib/sync";
+import { checkMinScannerVersion } from "@/lib/queue";
 import { useSession } from "@/lib/session";
 import { colors, ui } from "@/lib/theme";
 
@@ -19,6 +20,25 @@ export default function Index() {
     useSession();
   const [syncedGymId, setSyncedGymId] = useState<string | null>(null);
   const [checkedGymId, setCheckedGymId] = useState<string | null>(null);
+  const [versionChecked, setVersionChecked] = useState(false);
+  const [isOutdated, setIsOutdated] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    checkMinScannerVersion()
+      .then((res) => {
+        if (cancelled) return;
+        setIsOutdated(res.outdated);
+        setVersionChecked(true);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setVersionChecked(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     if (!selectedGym) return;
@@ -39,7 +59,8 @@ export default function Index() {
     };
   }, [selectedGym]);
 
-  if (initializing) return <Loading />;
+  if (initializing || !versionChecked) return <Loading />;
+  if (isOutdated) return <Redirect href="/update-required" />;
   if (!session) return <Redirect href="/login" />;
   if (gymsLoading && gyms.length === 0) return <Loading />;
 

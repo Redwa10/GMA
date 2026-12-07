@@ -1,9 +1,22 @@
-import { Image, Pressable, StyleSheet, Text, View } from "react-native";
+import { useEffect, useState } from "react";
+import {
+  Image,
+  Modal,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
 import {
   formatEthiopianDate,
   getInitials,
   type EvaluatedScanResult,
 } from "@/lib/checkin";
+import {
+  ALLOW_ONCE_PRESET_REASONS,
+  CHECKIN_EXPIRED_TIMEOUT_SECONDS,
+} from "@/lib/constants";
 import { colors } from "@/lib/theme";
 
 interface ScanResultOverlayProps {
@@ -12,6 +25,7 @@ interface ScanResultOverlayProps {
   onReset: () => void;
   onOrangeContinue: () => void;
   onRedCancel: () => void;
+  onRedAllowOnce: (reason: string) => void;
   onOpenLookup: () => void;
 }
 
@@ -29,8 +43,38 @@ export function ScanResultOverlay({
   onReset,
   onOrangeContinue,
   onRedCancel,
+  onRedAllowOnce,
   onOpenLookup,
 }: ScanResultOverlayProps) {
+  const [allowOnceOpen, setAllowOnceOpen] = useState(false);
+  const [reason, setReason] = useState("");
+  const [reasonError, setReasonError] = useState<string | null>(null);
+  const [secondsLeft, setSecondsLeft] = useState(CHECKIN_EXPIRED_TIMEOUT_SECONDS);
+
+  useEffect(() => {
+    setAllowOnceOpen(false);
+    setReason("");
+    setReasonError(null);
+    setSecondsLeft(CHECKIN_EXPIRED_TIMEOUT_SECONDS);
+  }, [result]);
+
+  useEffect(() => {
+    if (result.kind !== "red" || allowOnceOpen || submitting) {
+      return;
+    }
+
+    if (secondsLeft <= 0) {
+      onRedCancel();
+      return;
+    }
+
+    const timer = setTimeout(() => {
+      setSecondsLeft((prev) => prev - 1);
+    }, 1000);
+
+    return () => clearTimeout(timer);
+  }, [allowOnceOpen, onRedCancel, result.kind, secondsLeft, submitting]);
+
   const theme = PALETTE[result.kind];
 
   if (result.kind === "unknown") {
@@ -84,13 +128,30 @@ export function ScanResultOverlay({
     statusDetail = `Already checked in at ${result.duplicateTimeLabel}`;
   }
 
+  function handleConfirmAllowOnce() {
+    const trimmed = reason.trim();
+    if (!trimmed) {
+      setReasonError("Please select or enter a reason for allowing entry.");
+      return;
+    }
+    setAllowOnceOpen(false);
+    onRedAllowOnce(trimmed);
+  }
+
   return (
     <View style={[styles.backdrop, { backgroundColor: theme.bg }]}>
       <View style={styles.card}>
-        <View style={[styles.badge, { backgroundColor: theme.badgeBg }]}>
-          <Text style={[styles.badgeText, { color: theme.badgeText }]}>
-            {theme.label}
-          </Text>
+        <View style={styles.badgeRow}>
+          <View style={[styles.badge, { backgroundColor: theme.badgeBg }]}>
+            <Text style={[styles.badgeText, { color: theme.badgeText }]}>
+              {theme.label}
+            </Text>
+          </View>
+          {result.kind === "red" ? (
+            <Text style={styles.countdownText}>
+              Auto-deny in {secondsLeft}s
+            </Text>
+          ) : null}
         </View>
 
         <View style={styles.memberRow}>
@@ -139,18 +200,102 @@ export function ScanResultOverlay({
           ) : null}
 
           {result.kind === "red" ? (
-            <Pressable
-              style={[styles.dangerBtn, submitting && { opacity: 0.6 }]}
-              onPress={onRedCancel}
-              disabled={submitting}
-            >
-              <Text style={styles.primaryBtnText}>
-                {submitting ? "Recording denial..." : "Cancel (Record denied)"}
-              </Text>
-            </Pressable>
+            <>
+              <Pressable
+                style={[styles.secondaryBtn, submitting && { opacity: 0.6 }]}
+                onPress={() => setAllowOnceOpen(true)}
+                disabled={submitting}
+              >
+                <Text style={styles.secondaryBtnText}>Allow once (Override)</Text>
+              </Pressable>
+              <Pressable
+                style={[styles.dangerBtn, submitting && { opacity: 0.6 }]}
+                onPress={onRedCancel}
+                disabled={submitting}
+              >
+                <Text style={styles.primaryBtnText}>
+                  {submitting ? "Recording denial..." : "Cancel (Record denied)"}
+                </Text>
+              </Pressable>
+            </>
           ) : null}
         </View>
       </View>
+
+      {/* Allow Once Modal */}
+      <Modal
+        visible={allowOnceOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setAllowOnceOpen(false)}
+      >
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalCard}>
+            <Text style={styles.modalTitle}>Allow once (Override)</Text>
+            <Text style={styles.meta}>
+              A reason is required and logged to the gym audit trail.
+            </Text>
+
+            <View style={styles.presetsWrap}>
+              {ALLOW_ONCE_PRESET_REASONS.map((preset) => {
+                const selected = reason === preset;
+                return (
+                  <Pressable
+                    key={preset}
+                    style={[
+                      styles.presetChip,
+                      selected && styles.presetChipActive,
+                    ]}
+                    onPress={() => {
+                      setReason(preset);
+                      setReasonError(null);
+                    }}
+                  >
+                    <Text
+                      style={[
+                        styles.presetText,
+                        selected && styles.presetTextActive,
+                      ]}
+                    >
+                      {preset}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+
+            <TextInput
+              style={styles.reasonInput}
+              value={reason}
+              onChangeText={(t) => {
+                setReason(t);
+                setReasonError(null);
+              }}
+              placeholder="Or enter custom reason..."
+              placeholderTextColor={colors.outline}
+            />
+
+            {reasonError ? (
+              <Text style={styles.errorText}>{reasonError}</Text>
+            ) : null}
+
+            <View style={styles.modalActions}>
+              <Pressable
+                style={[styles.secondaryBtn, { flex: 1 }]}
+                onPress={() => setAllowOnceOpen(false)}
+              >
+                <Text style={styles.secondaryBtnText}>Back</Text>
+              </Pressable>
+              <Pressable
+                style={[styles.primaryBtn, { flex: 1 }]}
+                onPress={handleConfirmAllowOnce}
+              >
+                <Text style={styles.primaryBtnText}>Admit Once</Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -176,6 +321,11 @@ const styles = StyleSheet.create({
     shadowRadius: 16,
     elevation: 6,
   },
+  badgeRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
   badge: {
     alignSelf: "flex-start",
     paddingHorizontal: 12,
@@ -186,6 +336,11 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: "800",
     letterSpacing: 0.8,
+  },
+  countdownText: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: colors.error,
   },
   memberRow: {
     flexDirection: "row",
@@ -271,5 +426,67 @@ const styles = StyleSheet.create({
     color: colors.onSurface,
     fontSize: 15,
     fontWeight: "700",
+  },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.55)",
+    justifyContent: "center",
+    padding: 20,
+  },
+  modalCard: {
+    backgroundColor: colors.surfaceLowest,
+    borderRadius: 20,
+    padding: 20,
+    gap: 14,
+  },
+  modalTitle: {
+    fontSize: 20,
+    fontWeight: "800",
+    color: colors.onSurface,
+  },
+  presetsWrap: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+  },
+  presetChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 999,
+    backgroundColor: colors.surfaceLow,
+    borderWidth: 1,
+    borderColor: colors.outlineVariant,
+  },
+  presetChipActive: {
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
+  },
+  presetText: {
+    fontSize: 13,
+    fontWeight: "700",
+    color: colors.onSurface,
+  },
+  presetTextActive: {
+    color: colors.onPrimary,
+  },
+  reasonInput: {
+    height: 48,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: colors.outlineVariant,
+    backgroundColor: colors.surfaceLow,
+    paddingHorizontal: 12,
+    fontSize: 15,
+    color: colors.onSurface,
+  },
+  errorText: {
+    color: colors.error,
+    fontSize: 13,
+    fontWeight: "700",
+  },
+  modalActions: {
+    flexDirection: "row",
+    gap: 10,
+    marginTop: 4,
   },
 });

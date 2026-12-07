@@ -24,6 +24,7 @@ import {
   type CachedMember,
 } from "./db";
 import { supabase } from "./supabase";
+import type { RecordCheckInRpcResponse, ServerCheckInResultKind } from "./sync-core";
 
 let cachedDeviceId: string | null = null;
 
@@ -158,12 +159,15 @@ export async function evaluateCachedMember(
 export interface RecordCheckInResult {
   synced: boolean;
   pendingCount: number;
+  errorMessage: string | null;
+  serverResult: ServerCheckInResultKind | null;
 }
 
 export async function recordLocalAndTrySyncCheckIn(params: {
   gymId: string;
   member: CachedMember;
-  outcome: "admitted" | "denied";
+  outcome: "admitted" | "override" | "denied";
+  overrideReason?: string | null;
   source: "scanner_app" | "manual";
   clientStatus: MemberAccessStatus;
 }): Promise<RecordCheckInResult> {
@@ -171,6 +175,7 @@ export async function recordLocalAndTrySyncCheckIn(params: {
   const clientId = Crypto.randomUUID();
   const nowIso = new Date().toISOString();
   const deviceId = await getDeviceId();
+  const overrideReason = params.overrideReason?.trim() || null;
 
   await enqueueCheckIn(db, {
     client_id: clientId,
@@ -179,21 +184,26 @@ export async function recordLocalAndTrySyncCheckIn(params: {
     device_now: nowIso,
     source: params.source,
     outcome: params.outcome,
-    override_reason: null,
+    override_reason: overrideReason,
     client_status: params.clientStatus,
     device_id: deviceId,
     created_at: nowIso,
   });
 
-  if (params.outcome === "admitted") {
+  if (params.outcome === "admitted" || params.outcome === "override") {
     await upsertLocalRecentScan(db, params.member.member_code, nowIso);
   }
 
   let synced = false;
+  let errorMessage: string | null = null;
+  let serverResult: ServerCheckInResultKind | null = null;
+
   try {
     const net = await NetInfo.fetch();
-    if (net.isConnected && net.isInternetReachable !== false) {
-      const { error } = await supabase.rpc("record_check_in", {
+    // Only skip if explicitly disconnected; do not gate on isInternetReachable
+    // which can false-negative on Android Wi-Fi / cellular networks.
+    if (net.isConnected !== false) {
+      const { data, error } = await supabase.rpc("record_check_in", {
         p_gym_id: params.gymId,
         p_client_id: clientId,
         p_member_code: params.member.member_code,
@@ -202,20 +212,28 @@ export async function recordLocalAndTrySyncCheckIn(params: {
         p_source: params.source,
         p_section: null,
         p_outcome: params.outcome,
-        p_override_reason: null,
+        p_override_reason: overrideReason,
         p_client_status: params.clientStatus,
         p_device_id: deviceId,
       });
 
-      if (!error) {
+      if (error) {
+        errorMessage = error.message;
+      } else {
+        const parsed = (data ?? {}) as RecordCheckInRpcResponse;
+        serverResult = parsed.result ?? "recorded";
         await deleteUnsyncedCheckIn(db, clientId);
         synced = true;
+        if (serverResult === "rejected") {
+          errorMessage = `Server rejected check-in (${parsed.reason ?? "expired"}). Refresh cache.`;
+        }
       }
     }
-  } catch {
-    // Keep queued in unsynced_check_ins for F14 background flush
+  } catch (err) {
+    errorMessage =
+      err instanceof Error ? err.message : "Network error while syncing check-in";
   }
 
   const pendingCount = await countUnsyncedCheckIns(db);
-  return { synced, pendingCount };
+  return { synced, pendingCount, errorMessage, serverResult };
 }

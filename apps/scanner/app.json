@@ -3,9 +3,17 @@
     "name": "GymPass Scanner",
     "slug": "gympass-scanner",
     "scheme": "gympass-scanner",
-    "version": "0.1.0",
+    "version": "1.0.0",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "enabled": true,
+      "checkAutomatically": "ON_LOAD",
+      "fallbackToCacheTimeout": 0
+    },
     "android": {
       "package": "com.gympass.scanner",
       "permissions": ["android.permission.CAMERA"]

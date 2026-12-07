@@ -239,6 +239,14 @@ export async function deleteUnsyncedCheckIn(
   await db.runAsync("DELETE FROM unsynced_check_ins WHERE client_id = ?;", clientId);
 }
 
+export async function listUnsyncedCheckIns(
+  db: SQLite.SQLiteDatabase,
+): Promise<UnsyncedCheckInRow[]> {
+  return db.getAllAsync<UnsyncedCheckInRow>(
+    "SELECT * FROM unsynced_check_ins ORDER BY created_at ASC;",
+  );
+}
+
 export async function countUnsyncedCheckIns(db: SQLite.SQLiteDatabase): Promise<number> {
   const row = await db.getFirstAsync<{ n: number }>(
     "SELECT count(*) AS n FROM unsynced_check_ins;",

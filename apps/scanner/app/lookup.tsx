@@ -160,6 +160,23 @@ export default function LookupScreen() {
     }
   }
 
+  async function handleRedAllowOnce(reason: string) {
+    if (!selectedGym || !activeResult || activeResult.kind !== "red") return;
+    setSubmitting(true);
+    try {
+      await recordLocalAndTrySyncCheckIn({
+        gymId: selectedGym.gymId,
+        member: activeResult.member,
+        outcome: "override",
+        overrideReason: reason,
+        source: "manual",
+        clientStatus: activeResult.statusResult.status,
+      });
+    } finally {
+      clearResult();
+    }
+  }
+
   if (!selectedGym) return null;
 
   const timezone = gymSettings?.timezone || "Africa/Addis_Ababa";
@@ -271,6 +288,7 @@ export default function LookupScreen() {
           onReset={clearResult}
           onOrangeContinue={() => void handleOrangeContinue()}
           onRedCancel={() => void handleRedCancel()}
+          onRedAllowOnce={(reason) => void handleRedAllowOnce(reason)}
           onOpenLookup={clearResult}
         />
       ) : null}

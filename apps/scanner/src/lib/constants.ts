@@ -17,5 +17,19 @@ export const SELECTED_GYM_STORAGE_KEY = "gympass_scanner_selected_gym_id";
 
 export const DEVICE_ID_STORAGE_KEY = "gympass_scanner_device_id";
 
+export const MIN_SCANNER_VERSION_STORAGE_KEY = "gympass_scanner_min_version";
+
 /** Auto-reset duration for Green and Blue scan result overlays (SPEC §6B). */
 export const AUTO_RESET_RESULT_MS = 2500;
+
+/** Auto-deny timeout for unresolved Red (expired) screens (ASSUMPTION A13). */
+export const CHECKIN_EXPIRED_TIMEOUT_SECONDS = 20;
+
+/** Interval to retry flushing unsynced_check_ins while non-empty (SPEC §6B). */
+export const QUEUE_FLUSH_INTERVAL_MS = 30_000;
+
+export const ALLOW_ONCE_PRESET_REASONS = [
+  "Renewing later today",
+  "Forgot cash / phone",
+  "Owner approved",
+] as const;

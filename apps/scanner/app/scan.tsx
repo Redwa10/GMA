@@ -26,7 +26,11 @@ import {
   AUTO_RESET_RESULT_MS,
   STALE_SYNC_WARNING_HOURS,
 } from "@/lib/constants";
-import { countCachedMembers, countUnsyncedCheckIns, getGymDb } from "@/lib/db";
+import {
+  countCachedMembers,
+  getGymDb,
+} from "@/lib/db";
+import { checkMinScannerVersion, useQueueSyncWorker } from "@/lib/queue";
 import { useSession } from "@/lib/session";
 import { getLastSyncAt, runScannerSync } from "@/lib/sync";
 import { colors, ui } from "@/lib/theme";
@@ -39,7 +43,7 @@ export default function ScanScreen() {
   useKeepAwake();
 
   const router = useRouter();
-  const { selectedGym, gyms, clearSelectedGym, signOut } = useSession();
+  const { selectedGym } = useSession();
   const [permission, requestPermission] = useCameraPermissions();
 
   const admittedPlayer = useAudioPlayer(admittedSound);
@@ -49,9 +53,18 @@ export default function ScanScreen() {
   const [torchOn, setTorchOn] = useState(false);
   const [isOnline, setIsOnline] = useState(true);
   const [memberCount, setMemberCount] = useState<number>(0);
-  const [pendingCount, setPendingCount] = useState<number>(0);
   const [lastSyncAt, setLastSyncAt] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
+
+  const {
+    pendingCount,
+    setPendingCount,
+    flushing,
+    lastSyncError,
+    setLastSyncError,
+    refreshPendingCount,
+    flushNow,
+  } = useQueueSyncWorker(selectedGym?.gymId ?? null);
 
   const [activeResult, setActiveResult] = useState<EvaluatedScanResult | null>(
     null,
@@ -63,25 +76,29 @@ export default function ScanScreen() {
   const loadStatus = useCallback(async () => {
     if (!selectedGym) return;
     const db = await getGymDb(selectedGym.gymId);
-    const [members, pending, syncAt] = await Promise.all([
+    const [members, syncAt] = await Promise.all([
       countCachedMembers(db),
-      countUnsyncedCheckIns(db),
       getLastSyncAt(selectedGym.gymId),
+      refreshPendingCount(),
     ]);
     setMemberCount(members);
-    setPendingCount(pending);
     setLastSyncAt(syncAt);
-  }, [selectedGym]);
+  }, [refreshPendingCount, selectedGym]);
 
   useFocusEffect(
     useCallback(() => {
       void loadStatus();
-    }, [loadStatus]),
+      void checkMinScannerVersion().then((v) => {
+        if (v.outdated) {
+          router.replace("/update-required");
+        }
+      });
+    }, [loadStatus, router]),
   );
 
   useEffect(() => {
     const unsubscribe = NetInfo.addEventListener((state) => {
-      setIsOnline(Boolean(state.isConnected && state.isInternetReachable !== false));
+      setIsOnline(state.isConnected !== false);
     });
     return () => unsubscribe();
   }, []);
@@ -144,6 +161,11 @@ export default function ScanScreen() {
             clientStatus: evaluated.statusResult.status,
           });
           setPendingCount(rec.pendingCount);
+          if (rec.errorMessage) {
+            setLastSyncError(rec.errorMessage);
+          } else if (rec.synced) {
+            setLastSyncError(null);
+          }
           resetTimerRef.current = setTimeout(clearResult, AUTO_RESET_RESULT_MS);
         } else if (evaluated.kind === "blue") {
           resetTimerRef.current = setTimeout(clearResult, AUTO_RESET_RESULT_MS);
@@ -152,7 +174,7 @@ export default function ScanScreen() {
         scanLockRef.current = false;
       }
     },
-    [activeResult, clearResult, playChime, selectedGym],
+    [activeResult, clearResult, playChime, selectedGym, setLastSyncError, setPendingCount],
   );
 
   async function handleOrangeContinue() {
@@ -167,6 +189,11 @@ export default function ScanScreen() {
         clientStatus: activeResult.statusResult.status,
       });
       setPendingCount(rec.pendingCount);
+      if (rec.errorMessage) {
+        setLastSyncError(rec.errorMessage);
+      } else if (rec.synced) {
+        setLastSyncError(null);
+      }
     } finally {
       clearResult();
     }
@@ -184,6 +211,34 @@ export default function ScanScreen() {
         clientStatus: activeResult.statusResult.status,
       });
       setPendingCount(rec.pendingCount);
+      if (rec.errorMessage) {
+        setLastSyncError(rec.errorMessage);
+      } else if (rec.synced) {
+        setLastSyncError(null);
+      }
+    } finally {
+      clearResult();
+    }
+  }
+
+  async function handleRedAllowOnce(reason: string) {
+    if (!selectedGym || !activeResult || activeResult.kind !== "red") return;
+    setSubmitting(true);
+    try {
+      const rec = await recordLocalAndTrySyncCheckIn({
+        gymId: selectedGym.gymId,
+        member: activeResult.member,
+        outcome: "override",
+        overrideReason: reason,
+        source: "scanner_app",
+        clientStatus: activeResult.statusResult.status,
+      });
+      setPendingCount(rec.pendingCount);
+      if (rec.errorMessage) {
+        setLastSyncError(rec.errorMessage);
+      } else if (rec.synced) {
+        setLastSyncError(null);
+      }
     } finally {
       clearResult();
     }
@@ -193,10 +248,13 @@ export default function ScanScreen() {
     if (!selectedGym || syncing) return;
     setSyncing(true);
     try {
+      await flushNow();
       await runScannerSync(selectedGym.gymId);
       await loadStatus();
-    } catch {
-      // Keep existing cache when offline
+    } catch (err) {
+      setLastSyncError(
+        err instanceof Error ? err.message : "Sync failed. Check connection.",
+      );
     } finally {
       setSyncing(false);
     }
@@ -255,6 +313,17 @@ export default function ScanScreen() {
             Sync is over {STALE_SYNC_WARNING_HOURS}h old. Tap Refresh when online.
           </Text>
         </View>
+      ) : null}
+
+      {lastSyncError ? (
+        <Pressable
+          style={styles.syncErrorBanner}
+          onPress={() => setLastSyncError(null)}
+        >
+          <Text style={styles.syncErrorText} numberOfLines={2}>
+            Sync error: {lastSyncError} (tap to dismiss)
+          </Text>
+        </Pressable>
       ) : null}
 
       {/* Camera Viewfinder */}
@@ -326,33 +395,22 @@ export default function ScanScreen() {
           <Pressable
             style={styles.smallAction}
             onPress={() => void handleRefreshSync()}
-            disabled={syncing}
+            disabled={syncing || flushing}
           >
             <Text style={styles.smallActionText}>
-              {syncing ? "Syncing..." : "Refresh Cache"}
+              {syncing || flushing
+                ? "Syncing..."
+                : pendingCount > 0
+                  ? `Sync Now (${pendingCount})`
+                  : "Refresh Cache"}
             </Text>
           </Pressable>
 
-          {gyms.length > 1 ? (
-            <Pressable
-              style={styles.smallAction}
-              onPress={async () => {
-                await clearSelectedGym();
-                router.replace("/gym-picker");
-              }}
-            >
-              <Text style={styles.smallActionText}>Switch Gym</Text>
-            </Pressable>
-          ) : null}
-
           <Pressable
             style={styles.smallAction}
-            onPress={async () => {
-              await signOut();
-              router.replace("/login");
-            }}
+            onPress={() => router.push("/settings")}
           >
-            <Text style={styles.smallActionText}>Log Out</Text>
+            <Text style={styles.smallActionText}>Settings</Text>
           </Pressable>
         </View>
       </View>
@@ -364,6 +422,7 @@ export default function ScanScreen() {
           onReset={clearResult}
           onOrangeContinue={() => void handleOrangeContinue()}
           onRedCancel={() => void handleRedCancel()}
+          onRedAllowOnce={(reason) => void handleRedAllowOnce(reason)}
           onOpenLookup={() => {
             clearResult();
             router.push("/lookup");
@@ -423,6 +482,17 @@ const styles = StyleSheet.create({
   },
   staleText: {
     color: "#b45309",
+    fontSize: 12,
+    fontWeight: "700",
+    textAlign: "center",
+  },
+  syncErrorBanner: {
+    backgroundColor: "#ffdad6",
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+  },
+  syncErrorText: {
+    color: "#93000a",
     fontSize: 12,
     fontWeight: "700",
     textAlign: "center",
