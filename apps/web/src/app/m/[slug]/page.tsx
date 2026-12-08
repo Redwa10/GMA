@@ -107,7 +107,7 @@ export default async function MemberGymPage({ params }: PageProps) {
         .is("anonymized_at", null),
       supabase
         .from("gyms")
-        .select("timezone, expiring_threshold_days, grace_days")
+        .select("timezone, clock_style, expiring_threshold_days, grace_days")
         .eq("id", gym.id)
         .maybeSingle(),
     ]);
@@ -169,7 +169,7 @@ export default async function MemberGymPage({ params }: PageProps) {
         .order("end_date", { ascending: false }),
       supabase
         .from("check_ins")
-        .select("checked_in_at")
+        .select("id, checked_in_at, outcome")
         .eq("gym_id", gym.id)
         .eq("member_id", memberRow.id)
         .eq("status", "valid")
@@ -219,17 +219,24 @@ export default async function MemberGymPage({ params }: PageProps) {
   return (
     <MemberHomeClient
       gym={{
+        id: gym.id,
         name: gym.name,
         slug: gym.slug,
         logo_url: gym.logo_url,
         opening_hours: gym.opening_hours,
         support_phone: gym.support_phone,
+        timezone,
+        clock_style:
+          gymSettings?.clock_style === "ethiopian" ? "ethiopian" : "standard",
       }}
       member={{
         id: memberRow.id,
         full_name: memberRow.full_name,
         member_code: memberRow.member_code,
+        phone: memberRow.phone,
+        photo_path: memberRow.photo_path,
         photo_url: signedPhoto.data?.signedUrl ?? null,
+        weekly_goal: memberRow.weekly_goal ?? 3,
       }}
       membership={{
         plan_name: latestValid?.planName ?? null,
@@ -239,6 +246,12 @@ export default async function MemberGymPage({ params }: PageProps) {
         is_last_day: statusResult.isLastDay,
       }}
       streak={streak}
+      checkIns={(checkInRows ?? []).map((r) => ({
+        id: r.id as string,
+        checked_in_at: r.checked_in_at as string,
+        outcome: r.outcome as "admitted" | "override",
+      }))}
+      todayIso={todayIso}
       totalGyms={totalGyms ?? 1}
     />
   );

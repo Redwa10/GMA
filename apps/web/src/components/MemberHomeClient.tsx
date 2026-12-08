@@ -1,26 +1,54 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { QRCodeCanvas } from "qrcode.react";
-import type { MemberAccessStatus } from "@gympass/shared";
-import { formatEthiopianDate, getInitials } from "@/lib/ethiopian-format";
+import {
+  formatTime,
+  todayInGymTz,
+  type ClockStyle,
+  type MemberAccessStatus,
+} from "@gympass/shared";
+import { toEthiopian } from "@gympass/shared/calendar";
+import { createClient } from "@/lib/supabase/client";
+import { compressToSquareJpeg } from "@/lib/compress-photo";
+import { getInitials } from "@/lib/ethiopian-format";
+import {
+  formatEthiopianDateLocalized,
+  getEthiopianMonthName,
+  MEMBER_LOCALE_STORAGE_KEY,
+  MEMBER_STRINGS,
+  type MemberLocale,
+} from "@/lib/member-i18n";
 import type { WeeklyStreakSummary } from "@/lib/member-streak";
 import { MemberSignOutButton } from "@/components/MemberSignOutButton";
 
+export interface MemberCheckInItem {
+  id: string;
+  checked_in_at: string;
+  outcome: "admitted" | "override";
+}
+
 interface MemberHomeClientProps {
   gym: {
+    id: string;
     name: string;
     slug: string;
     logo_url: string | null;
     opening_hours: string | null;
     support_phone: string | null;
+    timezone: string;
+    clock_style: ClockStyle;
   };
   member: {
     id: string;
     full_name: string;
     member_code: string;
+    phone: string;
+    photo_path: string | null;
     photo_url: string | null;
+    weekly_goal: number;
   };
   membership: {
     plan_name: string | null;
@@ -30,18 +58,73 @@ interface MemberHomeClientProps {
     is_last_day: boolean;
   };
   streak: WeeklyStreakSummary;
+  checkIns: MemberCheckInItem[];
+  todayIso: string;
   totalGyms: number;
 }
+
+type TabKey = "home" | "activity" | "account";
 
 export function MemberHomeClient({
   gym,
   member,
   membership,
   streak,
+  checkIns,
+  todayIso,
   totalGyms,
 }: MemberHomeClientProps) {
+  const router = useRouter();
+  const [activeTab, setActiveTab] = useState<TabKey>("home");
+  const [locale, setLocale] = useState<MemberLocale>("en");
   const [qrOpen, setQrOpen] = useState(false);
   const qrWrapRef = useRef<HTMLDivElement | null>(null);
+
+  // Activity Ethiopian month navigator
+  const todayEth = useMemo(() => toEthiopian(todayIso), [todayIso]);
+  const [calYear, setCalYear] = useState(todayEth.year);
+  const [calMonth, setCalMonth] = useState(todayEth.month);
+
+  // Account: Photo update
+  const selfieInputRef = useRef<HTMLInputElement | null>(null);
+  const uploadInputRef = useRef<HTMLInputElement | null>(null);
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const [photoMsg, setPhotoMsg] = useState<string | null>(null);
+  const [photoErr, setPhotoErr] = useState<string | null>(null);
+
+  // Account: Weekly goal
+  const [goalDraft, setGoalDraft] = useState(member.weekly_goal);
+  const [goalSaving, setGoalSaving] = useState(false);
+  const [goalMsg, setGoalMsg] = useState<string | null>(null);
+  const [goalErr, setGoalErr] = useState<string | null>(null);
+
+  // Account: Delete account modal
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleteReason, setDeleteReason] = useState("");
+  const [deleting, setDeleting] = useState(false);
+  const [deleteErr, setDeleteErr] = useState<string | null>(null);
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(MEMBER_LOCALE_STORAGE_KEY);
+      if (saved === "en" || saved === "am") {
+        setLocale(saved);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
+
+  function handleLocaleChange(next: MemberLocale) {
+    setLocale(next);
+    try {
+      localStorage.setItem(MEMBER_LOCALE_STORAGE_KEY, next);
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
+  const t = MEMBER_STRINGS[locale];
 
   const badge =
     membership.status === "active"
@@ -51,8 +134,8 @@ export function MemberHomeClient({
           text: "text-[#16A34A]",
           label:
             membership.days_left !== null
-              ? `Active · ${membership.days_left} days left`
-              : "Active",
+              ? `${t.statusActive} · ${t.statusDaysLeft(membership.days_left)}`
+              : t.statusActive,
         }
       : membership.status === "expiring" || membership.status === "grace"
         ? {
@@ -60,8 +143,8 @@ export function MemberHomeClient({
             dot: "bg-[#D97706]",
             text: "text-[#B45309]",
             label: membership.is_last_day
-              ? "Last day"
-              : `${membership.days_left ?? 0} days left`,
+              ? t.statusLastDay
+              : t.statusDaysLeft(membership.days_left ?? 0),
           }
         : {
             bg: "bg-[#FEE2E2] border-[#FCA5A5]",
@@ -69,8 +152,8 @@ export function MemberHomeClient({
             text: "text-[#DC2626]",
             label:
               membership.days_left !== null
-                ? `Expired ${Math.abs(membership.days_left)}d ago`
-                : "Expired",
+                ? t.statusExpiredAgo(Math.abs(membership.days_left))
+                : t.statusExpired,
           };
 
   const showRenewPrompt =
@@ -82,6 +165,52 @@ export function MemberHomeClient({
     100,
     Math.round((streak.visitsThisWeek / streak.weeklyGoal) * 100),
   );
+
+  // Attended dates mapped to Ethiopian YYYY-M-D keys
+  const attendedEthKeys = useMemo(() => {
+    const set = new Set<string>();
+    for (const ci of checkIns) {
+      const localIso = todayInGymTz(gym.timezone, new Date(ci.checked_in_at));
+      const eth = toEthiopian(localIso);
+      set.add(`${eth.year}-${eth.month}-${eth.day}`);
+    }
+    return set;
+  }, [checkIns, gym.timezone]);
+
+  const monthDaysCount = useMemo(() => {
+    if (calMonth < 13) return 30;
+    return calYear % 4 === 3 ? 6 : 5;
+  }, [calMonth, calYear]);
+
+  const visitsThisEthMonth = useMemo(() => {
+    let count = 0;
+    for (const ci of checkIns) {
+      const localIso = todayInGymTz(gym.timezone, new Date(ci.checked_in_at));
+      const eth = toEthiopian(localIso);
+      if (eth.year === todayEth.year && eth.month === todayEth.month) {
+        count += 1;
+      }
+    }
+    return count;
+  }, [checkIns, gym.timezone, todayEth.month, todayEth.year]);
+
+  function handlePrevMonth() {
+    if (calMonth === 1) {
+      setCalYear((y) => y - 1);
+      setCalMonth(13);
+    } else {
+      setCalMonth((m) => m - 1);
+    }
+  }
+
+  function handleNextMonth() {
+    if (calMonth === 13) {
+      setCalYear((y) => y + 1);
+      setCalMonth(1);
+    } else {
+      setCalMonth((m) => m + 1);
+    }
+  }
 
   function handleSaveQrToPhotos() {
     const sourceCanvas = qrWrapRef.current?.querySelector("canvas");
@@ -124,8 +253,110 @@ export function MemberHomeClient({
     link.click();
   }
 
+  async function handlePhotoReplace(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+
+    setPhotoErr(null);
+    setPhotoMsg(null);
+    setPhotoBusy(true);
+    try {
+      const { blob, previewUrl } = await compressToSquareJpeg(file);
+      URL.revokeObjectURL(previewUrl);
+
+      const supabase = createClient();
+      const newPath = `${gym.id}/${member.id}/avatar-${Date.now()}.jpg`;
+      const { error: upErr } = await supabase.storage
+        .from("member-photos")
+        .upload(newPath, blob, { contentType: "image/jpeg", upsert: true });
+      if (upErr) {
+        setPhotoErr(upErr.message);
+        return;
+      }
+
+      const { error: rpcErr } = await supabase.rpc("set_own_member_photo", {
+        p_member_id: member.id,
+        p_photo_path: newPath,
+      });
+      if (rpcErr) {
+        setPhotoErr(rpcErr.message);
+        return;
+      }
+
+      if (member.photo_path && member.photo_path !== newPath) {
+        await supabase.storage
+          .from("member-photos")
+          .remove([member.photo_path])
+          .catch(() => {});
+      }
+
+      setPhotoMsg(t.photoUpdated);
+      router.refresh();
+    } catch (err) {
+      setPhotoErr(
+        err instanceof Error ? err.message : "Could not update photo.",
+      );
+    } finally {
+      setPhotoBusy(false);
+    }
+  }
+
+  async function handleSaveWeeklyGoal() {
+    setGoalErr(null);
+    setGoalMsg(null);
+    setGoalSaving(true);
+    try {
+      const supabase = createClient();
+      const { error } = await supabase.rpc("update_own_weekly_goal", {
+        p_member_id: member.id,
+        p_weekly_goal: goalDraft,
+      });
+      if (error) {
+        setGoalErr(error.message);
+        return;
+      }
+      setGoalMsg(t.goalSaved);
+      router.refresh();
+    } finally {
+      setGoalSaving(false);
+    }
+  }
+
+  async function handleConfirmDeleteAccount() {
+    setDeleteErr(null);
+    setDeleting(true);
+    try {
+      const supabase = createClient();
+      // If no active membership remains, best-effort remove own photo object
+      // via Storage API before request_account_deletion unlinks user_id.
+      if (membership.status === "expired" && member.photo_path) {
+        await supabase.storage
+          .from("member-photos")
+          .remove([member.photo_path])
+          .catch(() => {});
+      }
+
+      const { error } = await supabase.rpc("request_account_deletion", {
+        p_reason: deleteReason.trim() || null,
+      });
+      if (error) {
+        setDeleteErr(error.message);
+        return;
+      }
+
+      await supabase.auth.signOut();
+      router.replace("/m");
+      router.refresh();
+    } catch {
+      setDeleteErr("Unable to delete account. Please try again.");
+    } finally {
+      setDeleting(false);
+    }
+  }
+
   return (
-    <main className="min-h-screen bg-[#f4fbf8] px-4 py-6 pb-14">
+    <main className="min-h-screen bg-[#f4fbf8] px-4 py-6 pb-28">
       <div className="w-full max-w-md mx-auto flex flex-col gap-5">
         {/* Top Gym Header */}
         <header className="bg-white rounded-2xl border border-[#e3eae7] shadow-[0_1px_4px_rgba(15,23,42,0.05)] p-4 flex items-center justify-between gap-3">
@@ -164,137 +395,524 @@ export function MemberHomeClient({
                 <span className="material-symbols-outlined text-[16px]">
                   swap_horiz
                 </span>
-                <span>Switch</span>
+                <span>{t.switchGym}</span>
               </Link>
             ) : null}
-            <MemberSignOutButton />
+            <button
+              type="button"
+              onClick={() => handleLocaleChange(locale === "en" ? "am" : "en")}
+              className="min-h-[40px] px-2.5 rounded-xl bg-[#eff5f3] hover:bg-[#e3eae7] text-[#161d1c] text-[12px] font-bold"
+              title="Switch language"
+            >
+              {locale === "en" ? "አማ" : "EN"}
+            </button>
           </div>
         </header>
 
-        {/* Membership Pass Card */}
-        <section className="bg-white rounded-2xl border border-[#e3eae7] shadow-[0_2px_8px_rgba(15,23,42,0.06)] p-5 flex flex-col gap-4">
-          <div className="flex items-center gap-3.5">
-            {member.photo_url ? (
-              <img
-                src={member.photo_url}
-                alt={member.full_name}
-                className="w-16 h-16 rounded-2xl object-cover border border-[#bbcac7] shrink-0 bg-[#eff5f3]"
-              />
-            ) : (
-              <div className="w-16 h-16 rounded-2xl bg-[#72f7ea] text-[#00201d] font-extrabold text-[20px] flex items-center justify-center shrink-0">
-                {getInitials(member.full_name)}
+        {/* HOME TAB */}
+        {activeTab === "home" ? (
+          <>
+            <section className="bg-white rounded-2xl border border-[#e3eae7] shadow-[0_2px_8px_rgba(15,23,42,0.06)] p-5 flex flex-col gap-4">
+              <div className="flex items-center gap-3.5">
+                {member.photo_url ? (
+                  <img
+                    src={member.photo_url}
+                    alt={member.full_name}
+                    className="w-16 h-16 rounded-2xl object-cover border border-[#bbcac7] shrink-0 bg-[#eff5f3]"
+                  />
+                ) : (
+                  <div className="w-16 h-16 rounded-2xl bg-[#72f7ea] text-[#00201d] font-extrabold text-[20px] flex items-center justify-center shrink-0">
+                    {getInitials(member.full_name)}
+                  </div>
+                )}
+                <div className="min-w-0 flex-1">
+                  <h2 className="text-[20px] font-extrabold text-[#161d1c] truncate">
+                    {member.full_name}
+                  </h2>
+                  <p className="text-[13px] font-mono font-bold text-[#3c4947]">
+                    {member.member_code}
+                  </p>
+                  <div
+                    className={`mt-1.5 inline-flex items-center gap-1.5 px-3 py-1 rounded-full border text-[11px] font-bold uppercase tracking-wider ${badge.bg} ${badge.text}`}
+                  >
+                    <span className={`w-1.5 h-1.5 rounded-full ${badge.dot}`} />
+                    <span>{badge.label}</span>
+                  </div>
+                </div>
               </div>
-            )}
-            <div className="min-w-0 flex-1">
-              <h2 className="text-[20px] font-extrabold text-[#161d1c] truncate">
-                {member.full_name}
-              </h2>
-              <p className="text-[13px] font-mono font-bold text-[#3c4947]">
-                {member.member_code}
-              </p>
-              <div
-                className={`mt-1.5 inline-flex items-center gap-1.5 px-3 py-1 rounded-full border text-[11px] font-bold uppercase tracking-wider ${badge.bg} ${badge.text}`}
-              >
-                <span className={`w-1.5 h-1.5 rounded-full ${badge.dot}`} />
-                <span>{badge.label}</span>
-              </div>
-            </div>
-          </div>
 
-          <div className="border-t border-dashed border-[#bbcac7] pt-4 grid grid-cols-2 gap-3">
-            <div className="rounded-xl bg-[#eff5f3] p-3">
-              <p className="text-[11px] font-bold uppercase tracking-wider text-[#6c7a77]">
-                Current Plan
+              <div className="border-t border-dashed border-[#bbcac7] pt-4 grid grid-cols-2 gap-3">
+                <div className="rounded-xl bg-[#eff5f3] p-3">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-[#6c7a77]">
+                    {t.currentPlan}
+                  </p>
+                  <p className="text-[15px] font-bold text-[#161d1c] mt-0.5 truncate">
+                    {membership.plan_name ?? t.noActivePlan}
+                  </p>
+                </div>
+                <div className="rounded-xl bg-[#eff5f3] p-3">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-[#6c7a77]">
+                    {t.validUntil}
+                  </p>
+                  <p className="text-[14px] font-bold text-[#161d1c] mt-0.5">
+                    {membership.effective_end_date
+                      ? formatEthiopianDateLocalized(
+                          membership.effective_end_date,
+                          locale,
+                        )
+                      : "—"}
+                  </p>
+                  {membership.effective_end_date ? (
+                    <p className="text-[11px] text-[#6c7a77]">
+                      {membership.effective_end_date}
+                    </p>
+                  ) : null}
+                </div>
+              </div>
+
+              {showRenewPrompt ? (
+                <div className="rounded-xl bg-[#FEF3C7] border border-[#FCD34D] px-4 py-3 text-[13px] font-semibold text-[#B45309] flex items-center gap-2">
+                  <span className="material-symbols-outlined text-[18px]">
+                    info
+                  </span>
+                  <span>{t.renewAtFrontDesk}</span>
+                </div>
+              ) : null}
+
+              <button
+                type="button"
+                onClick={() => setQrOpen(true)}
+                className="min-h-[52px] w-full rounded-2xl bg-[#09b4a8] hover:bg-[#006a63] text-white font-bold text-[16px] shadow-sm inline-flex items-center justify-center gap-2 transition-colors"
+              >
+                <span className="material-symbols-outlined text-[22px]">
+                  qr_code_2
+                </span>
+                <span>{t.showCheckInCode}</span>
+              </button>
+            </section>
+
+            {/* Weekly Streak Card */}
+            <section className="bg-white rounded-2xl border border-[#e3eae7] shadow-[0_1px_4px_rgba(15,23,42,0.05)] p-5 flex flex-col gap-3">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-[#6c7a77]">
+                    {t.weeklyGoalTitle}
+                  </p>
+                  <p className="text-[20px] font-extrabold text-[#161d1c]">
+                    {t.visitsOf(streak.visitsThisWeek, streak.weeklyGoal)}
+                  </p>
+                </div>
+                <div className="px-3 py-1.5 rounded-full bg-[#eff5f3] text-[#006a63] text-[12px] font-extrabold inline-flex items-center gap-1">
+                  <span className="material-symbols-outlined text-[16px]">
+                    local_fire_department
+                  </span>
+                  <span>{t.weekStreak(streak.consecutiveWeeks)}</span>
+                </div>
+              </div>
+
+              <div className="h-3 rounded-full bg-[#e9efed] overflow-hidden">
+                <div
+                  className="h-full rounded-full bg-[#09b4a8] transition-all"
+                  style={{ width: `${progressPct}%` }}
+                />
+              </div>
+
+              <p className="text-[12px] text-[#6c7a77]">
+                {streak.goalMetThisWeek
+                  ? t.weeklyGoalReached
+                  : t.visitsRemaining(
+                      streak.weeklyGoal - streak.visitsThisWeek,
+                    )}
               </p>
-              <p className="text-[15px] font-bold text-[#161d1c] mt-0.5 truncate">
-                {membership.plan_name ?? "No active plan"}
-              </p>
+            </section>
+          </>
+        ) : null}
+
+        {/* ACTIVITY TAB */}
+        {activeTab === "activity" ? (
+          <>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="bg-white rounded-2xl border border-[#e3eae7] p-4">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-[#6c7a77]">
+                  {t.totalVisits}
+                </p>
+                <p className="text-[28px] font-extrabold text-[#161d1c] mt-1">
+                  {checkIns.length}
+                </p>
+              </div>
+              <div className="bg-white rounded-2xl border border-[#e3eae7] p-4">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-[#6c7a77]">
+                  {t.thisMonth}
+                </p>
+                <p className="text-[28px] font-extrabold text-[#006a63] mt-1">
+                  {visitsThisEthMonth}
+                </p>
+              </div>
             </div>
-            <div className="rounded-xl bg-[#eff5f3] p-3">
-              <p className="text-[11px] font-bold uppercase tracking-wider text-[#6c7a77]">
-                Valid Until
-              </p>
-              <p className="text-[14px] font-bold text-[#161d1c] mt-0.5">
-                {membership.effective_end_date
-                  ? formatEthiopianDate(membership.effective_end_date)
-                  : "—"}
-              </p>
-              {membership.effective_end_date ? (
-                <p className="text-[11px] text-[#6c7a77]">
-                  {membership.effective_end_date}
+
+            {/* Ethiopian-Calendar Attendance Grid */}
+            <section className="bg-white rounded-2xl border border-[#e3eae7] p-5 flex flex-col gap-4">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-[16px] font-extrabold text-[#161d1c]">
+                  {t.attendanceCalendar}
+                </h2>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={handlePrevMonth}
+                    className="h-9 px-2.5 rounded-xl bg-[#eff5f3] hover:bg-[#e3eae7] text-[#161d1c] text-[12px] font-bold"
+                  >
+                    ‹
+                  </button>
+                  <span className="text-[13px] font-bold text-[#006a63] min-w-[110px] text-center">
+                    {getEthiopianMonthName(calMonth, locale)} {calYear}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleNextMonth}
+                    className="h-9 px-2.5 rounded-xl bg-[#eff5f3] hover:bg-[#e3eae7] text-[#161d1c] text-[12px] font-bold"
+                  >
+                    ›
+                  </button>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-6 gap-2">
+                {Array.from({ length: monthDaysCount }, (_, idx) => {
+                  const dayNum = idx + 1;
+                  const key = `${calYear}-${calMonth}-${dayNum}`;
+                  const attended = attendedEthKeys.has(key);
+                  const isToday =
+                    calYear === todayEth.year &&
+                    calMonth === todayEth.month &&
+                    dayNum === todayEth.day;
+
+                  return (
+                    <div
+                      key={dayNum}
+                      className={`h-10 rounded-xl flex items-center justify-center text-[13px] font-bold ${
+                        attended
+                          ? "bg-[#09b4a8] text-white shadow-xs"
+                          : "bg-[#eff5f3] text-[#3c4947]"
+                      } ${isToday ? "ring-2 ring-[#006a63] ring-offset-1" : ""}`}
+                    >
+                      {dayNum}
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+
+            {/* Recent Check-In History */}
+            <section className="bg-white rounded-2xl border border-[#e3eae7] p-5 flex flex-col gap-3">
+              <h2 className="text-[16px] font-extrabold text-[#161d1c]">
+                {t.recentHistory}
+              </h2>
+              {checkIns.length === 0 ? (
+                <p className="text-[14px] text-[#6c7a77] py-4 text-center">
+                  {t.noCheckInsYet}
+                </p>
+              ) : (
+                <div className="divide-y divide-[#e3eae7]">
+                  {checkIns.slice(0, 30).map((ci) => {
+                    const localIso = todayInGymTz(
+                      gym.timezone,
+                      new Date(ci.checked_in_at),
+                    );
+                    return (
+                      <div
+                        key={ci.id}
+                        className="py-3 flex items-center justify-between gap-3"
+                      >
+                        <div>
+                          <p className="text-[14px] font-bold text-[#161d1c]">
+                            {formatEthiopianDateLocalized(localIso, locale)}
+                          </p>
+                          <p className="text-[12px] text-[#6c7a77]">
+                            {formatTime(ci.checked_in_at, gym.clock_style, {
+                              timezone: gym.timezone,
+                              locale,
+                            })}
+                          </p>
+                        </div>
+                        <span
+                          className={`px-2.5 py-1 rounded-full text-[11px] font-bold ${
+                            ci.outcome === "override"
+                              ? "bg-[#FEF3C7] text-[#B45309]"
+                              : "bg-[#DCFCE7] text-[#15803D]"
+                          }`}
+                        >
+                          {ci.outcome === "override"
+                            ? t.outcomeOverride
+                            : t.outcomeAdmitted}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+          </>
+        ) : null}
+
+        {/* ACCOUNT TAB */}
+        {activeTab === "account" ? (
+          <>
+            {/* Profile Photo Update */}
+            <section className="bg-white rounded-2xl border border-[#e3eae7] p-5 flex flex-col gap-4">
+              <h2 className="text-[16px] font-extrabold text-[#161d1c]">
+                {t.profilePhoto}
+              </h2>
+              <div className="flex items-center gap-4">
+                {member.photo_url ? (
+                  <img
+                    src={member.photo_url}
+                    alt={member.full_name}
+                    className="w-16 h-16 rounded-2xl object-cover border border-[#bbcac7] bg-[#eff5f3]"
+                  />
+                ) : (
+                  <div className="w-16 h-16 rounded-2xl bg-[#72f7ea] text-[#00201d] font-extrabold text-[20px] flex items-center justify-center">
+                    {getInitials(member.full_name)}
+                  </div>
+                )}
+                <div className="min-w-0">
+                  <p className="text-[16px] font-extrabold text-[#161d1c] truncate">
+                    {member.full_name}
+                  </p>
+                  <p className="text-[13px] font-mono text-[#3c4947]">
+                    {member.phone}
+                  </p>
+                  <p className="text-[12px] font-mono text-[#6c7a77]">
+                    {member.member_code}
+                  </p>
+                </div>
+              </div>
+
+              <input
+                ref={selfieInputRef}
+                type="file"
+                accept="image/*"
+                capture="user"
+                onChange={handlePhotoReplace}
+                className="hidden"
+              />
+              <input
+                ref={uploadInputRef}
+                type="file"
+                accept="image/*"
+                onChange={handlePhotoReplace}
+                className="hidden"
+              />
+
+              {photoErr ? (
+                <div className="rounded-xl bg-[#ffdad6] text-[#93000a] px-3 py-2 text-[12px] font-semibold">
+                  {photoErr}
+                </div>
+              ) : null}
+              {photoMsg ? (
+                <div className="rounded-xl bg-[#DCFCE7] text-[#15803D] px-3 py-2 text-[12px] font-semibold">
+                  {photoMsg}
+                </div>
+              ) : null}
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => selfieInputRef.current?.click()}
+                  disabled={photoBusy}
+                  className="min-h-[48px] px-3 rounded-xl bg-[#006a63] text-white text-[13px] font-bold disabled:opacity-50"
+                >
+                  {photoBusy ? t.savingPhoto : t.retakeSelfie}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => uploadInputRef.current?.click()}
+                  disabled={photoBusy}
+                  className="min-h-[48px] px-3 rounded-xl border border-[#bbcac7] bg-white text-[#161d1c] text-[13px] font-bold disabled:opacity-50"
+                >
+                  {t.uploadPhoto}
+                </button>
+              </div>
+            </section>
+
+            {/* Weekly Goal Editor */}
+            <section className="bg-white rounded-2xl border border-[#e3eae7] p-5 flex flex-col gap-3">
+              <div>
+                <h2 className="text-[16px] font-extrabold text-[#161d1c]">
+                  {t.weeklyGoalLabel}
+                </h2>
+                <p className="text-[12px] text-[#6c7a77]">{t.weeklyGoalHint}</p>
+              </div>
+
+              <div className="grid grid-cols-7 gap-1.5">
+                {[1, 2, 3, 4, 5, 6, 7].map((n) => (
+                  <button
+                    key={n}
+                    type="button"
+                    onClick={() => setGoalDraft(n)}
+                    className={`h-11 rounded-xl font-extrabold text-[14px] transition-colors ${
+                      goalDraft === n
+                        ? "bg-[#09b4a8] text-white"
+                        : "bg-[#eff5f3] text-[#161d1c]"
+                    }`}
+                  >
+                    {n}
+                  </button>
+                ))}
+              </div>
+
+              {goalErr ? (
+                <p className="text-[12px] font-semibold text-[#ba1a1a]">
+                  {goalErr}
                 </p>
               ) : null}
-            </div>
-          </div>
+              {goalMsg ? (
+                <p className="text-[12px] font-semibold text-[#15803D]">
+                  {goalMsg}
+                </p>
+              ) : null}
 
-          {showRenewPrompt ? (
-            <div className="rounded-xl bg-[#FEF3C7] border border-[#FCD34D] px-4 py-3 text-[13px] font-semibold text-[#B45309] flex items-center gap-2">
-              <span className="material-symbols-outlined text-[18px]">
-                info
+              <button
+                type="button"
+                onClick={() => void handleSaveWeeklyGoal()}
+                disabled={goalSaving || goalDraft === member.weekly_goal}
+                className="min-h-[48px] rounded-xl bg-[#006a63] text-white font-bold text-[14px] disabled:opacity-50"
+              >
+                {goalSaving ? t.saving : t.saveGoal}
+              </button>
+            </section>
+
+            {/* Language Toggle */}
+            <section className="bg-white rounded-2xl border border-[#e3eae7] p-5 flex items-center justify-between gap-3">
+              <span className="text-[15px] font-bold text-[#161d1c]">
+                {t.languageLabel}
               </span>
-              <span>Renew at the front desk</span>
-            </div>
-          ) : null}
+              <div className="inline-flex rounded-xl bg-[#eff5f3] p-1 gap-1">
+                <button
+                  type="button"
+                  onClick={() => handleLocaleChange("en")}
+                  className={`h-9 px-3 rounded-lg text-[13px] font-bold ${
+                    locale === "en"
+                      ? "bg-[#006a63] text-white"
+                      : "text-[#3c4947]"
+                  }`}
+                >
+                  English
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleLocaleChange("am")}
+                  className={`h-9 px-3 rounded-lg text-[13px] font-bold ${
+                    locale === "am"
+                      ? "bg-[#006a63] text-white"
+                      : "text-[#3c4947]"
+                  }`}
+                >
+                  አማርኛ
+                </button>
+              </div>
+            </section>
 
-          <button
-            type="button"
-            onClick={() => setQrOpen(true)}
-            className="min-h-[52px] w-full rounded-2xl bg-[#09b4a8] hover:bg-[#006a63] text-white font-bold text-[16px] shadow-sm inline-flex items-center justify-center gap-2 transition-colors"
-          >
-            <span className="material-symbols-outlined text-[22px]">
-              qr_code_2
-            </span>
-            <span>Show check-in code</span>
-          </button>
-        </section>
+            {/* Gym Support & Sign Out */}
+            <section className="bg-white rounded-2xl border border-[#e3eae7] p-5 flex flex-col gap-3">
+              <h2 className="text-[16px] font-extrabold text-[#161d1c]">
+                {t.supportTitle}
+              </h2>
+              {gym.opening_hours ? (
+                <div className="text-[13px] text-[#3c4947]">
+                  <span className="font-bold text-[#161d1c]">
+                    {t.hoursLabel}:
+                  </span>{" "}
+                  {gym.opening_hours}
+                </div>
+              ) : null}
+              {gym.support_phone ? (
+                <div className="text-[13px] text-[#3c4947]">
+                  <span className="font-bold text-[#161d1c]">
+                    {t.phoneLabel}:
+                  </span>{" "}
+                  <span className="font-mono">{gym.support_phone}</span>
+                </div>
+              ) : null}
 
-        {/* Weekly Streak Card */}
-        <section className="bg-white rounded-2xl border border-[#e3eae7] shadow-[0_1px_4px_rgba(15,23,42,0.05)] p-5 flex flex-col gap-3">
-          <div className="flex items-center justify-between gap-2">
-            <div>
-              <p className="text-[11px] font-bold uppercase tracking-wider text-[#6c7a77]">
-                Weekly Goal (Mon–Sun)
+              <div className="flex items-center gap-4 pt-1 text-[13px]">
+                <Link
+                  href="/privacy"
+                  className="text-[#006a63] font-semibold underline"
+                >
+                  {t.privacyPolicy}
+                </Link>
+                <Link
+                  href="/terms"
+                  className="text-[#006a63] font-semibold underline"
+                >
+                  {t.terms}
+                </Link>
+              </div>
+
+              <div className="pt-2">
+                <MemberSignOutButton className="min-h-[48px] w-full rounded-xl bg-[#e9efed] hover:bg-[#dde4e2] text-[#161d1c] text-[14px] font-bold" />
+              </div>
+            </section>
+
+            {/* Danger Zone: Delete Account */}
+            <section className="bg-white rounded-2xl border border-[#FCA5A5] p-5 flex flex-col gap-3">
+              <h2 className="text-[16px] font-extrabold text-[#ba1a1a]">
+                {t.dangerZone}
+              </h2>
+              <p className="text-[13px] text-[#3c4947] leading-relaxed">
+                {t.deleteAccountHint}
               </p>
-              <p className="text-[20px] font-extrabold text-[#161d1c]">
-                {streak.visitsThisWeek} / {streak.weeklyGoal} visits
-              </p>
-            </div>
-            <div className="px-3 py-1.5 rounded-full bg-[#eff5f3] text-[#006a63] text-[12px] font-extrabold inline-flex items-center gap-1">
-              <span className="material-symbols-outlined text-[16px]">
-                local_fire_department
-              </span>
-              <span>
-                {streak.consecutiveWeeks} wk
-                {streak.consecutiveWeeks === 1 ? "" : "s"}
-              </span>
-            </div>
-          </div>
-
-          <div className="h-3 rounded-full bg-[#e9efed] overflow-hidden">
-            <div
-              className="h-full rounded-full bg-[#09b4a8] transition-all"
-              style={{ width: `${progressPct}%` }}
-            />
-          </div>
-
-          <p className="text-[12px] text-[#6c7a77]">
-            {streak.goalMetThisWeek
-              ? "Weekly goal reached!"
-              : `${streak.weeklyGoal - streak.visitsThisWeek} more visit${
-                  streak.weeklyGoal - streak.visitsThisWeek === 1 ? "" : "s"
-                } to reach your weekly goal.`}
-          </p>
-        </section>
-
-        {gym.support_phone ? (
-          <p className="text-center text-[12px] text-[#6c7a77]">
-            Front desk support:{" "}
-            <span className="font-mono font-semibold text-[#3c4947]">
-              {gym.support_phone}
-            </span>
-          </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setDeleteErr(null);
+                  setDeleteReason("");
+                  setDeleteOpen(true);
+                }}
+                className="min-h-[48px] rounded-xl bg-[#ffdad6] hover:bg-[#ffc8c2] text-[#93000a] font-bold text-[14px]"
+              >
+                {t.deleteAccountBtn}
+              </button>
+            </section>
+          </>
         ) : null}
       </div>
+
+      {/* Bottom Tab Navigation */}
+      <nav
+        aria-label="Member navigation"
+        className="fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-[#e3eae7] px-4 py-2"
+      >
+        <div className="max-w-md mx-auto grid grid-cols-3 gap-2">
+          {(
+            [
+              { key: "home", icon: "home", label: t.tabHome },
+              { key: "activity", icon: "calendar_month", label: t.tabActivity },
+              { key: "account", icon: "person", label: t.tabAccount },
+            ] as const
+          ).map((item) => {
+            const active = activeTab === item.key;
+            return (
+              <button
+                key={item.key}
+                type="button"
+                onClick={() => setActiveTab(item.key)}
+                className={`min-h-[48px] rounded-xl flex flex-col items-center justify-center gap-0.5 transition-colors ${
+                  active
+                    ? "bg-[#eff5f3] text-[#006a63]"
+                    : "text-[#6c7a77] hover:text-[#161d1c]"
+                }`}
+              >
+                <span className="material-symbols-outlined text-[22px]">
+                  {item.icon}
+                </span>
+                <span className="text-[11px] font-bold">{item.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
 
       {/* High-Contrast QR Pass Overlay */}
       {qrOpen ? (
@@ -353,8 +971,55 @@ export function MemberHomeClient({
               <span className="material-symbols-outlined text-[20px]">
                 download
               </span>
-              <span>Save to Photos</span>
+              <span>{t.saveToPhotos}</span>
             </button>
+          </div>
+        </div>
+      ) : null}
+
+      {/* Delete Account Confirmation Modal */}
+      {deleteOpen ? (
+        <div
+          className="fixed inset-0 z-50 bg-[#161d1c]/75 backdrop-blur-xs flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Delete account confirmation"
+        >
+          <div className="w-full max-w-sm bg-white rounded-3xl p-6 flex flex-col gap-4 shadow-2xl">
+            <h3 className="text-[20px] font-extrabold text-[#ba1a1a]">
+              {t.deleteModalTitle}
+            </h3>
+            <p className="text-[13px] text-[#3c4947] leading-relaxed">
+              {t.deleteModalBody}
+            </p>
+            <input
+              type="text"
+              value={deleteReason}
+              onChange={(e) => setDeleteReason(e.target.value)}
+              placeholder={t.deleteReasonPlaceholder}
+              className="h-11 px-3 rounded-xl bg-[#eff5f3] border border-[#bbcac7] text-[14px] text-[#161d1c]"
+            />
+            {deleteErr ? (
+              <p className="text-[12px] font-bold text-[#ba1a1a]">{deleteErr}</p>
+            ) : null}
+            <div className="flex gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={() => setDeleteOpen(false)}
+                disabled={deleting}
+                className="flex-1 min-h-[48px] rounded-xl bg-[#e9efed] text-[#161d1c] font-bold text-[14px]"
+              >
+                {t.cancel}
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleConfirmDeleteAccount()}
+                disabled={deleting}
+                className="flex-1 min-h-[48px] rounded-xl bg-[#ba1a1a] text-white font-bold text-[14px] disabled:opacity-50"
+              >
+                {deleting ? t.deleting : t.confirmDelete}
+              </button>
+            </div>
           </div>
         </div>
       ) : null}
