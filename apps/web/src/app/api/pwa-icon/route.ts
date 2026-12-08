@@ -10,14 +10,19 @@ export const dynamic = "force-dynamic";
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-async function readFallbackIcon(size: 192 | 512): Promise<Buffer> {
+async function readFallbackIcon(size: 180 | 192 | 512): Promise<Buffer> {
+  const sourceSize = size === 512 ? 512 : 192;
   const iconPath = path.join(
     process.cwd(),
     "public",
     "icons",
-    `icon-${size}.png`,
+    `icon-${sourceSize}.png`,
   );
-  return fs.readFile(iconPath);
+  const raw = await fs.readFile(iconPath);
+  if (size === 180) {
+    return sharp(raw).resize(180, 180, { fit: "cover" }).png().toBuffer();
+  }
+  return raw;
 }
 
 async function resolvePublicLogoUrlByGymId(
@@ -41,7 +46,8 @@ async function resolvePublicLogoUrlByGymId(
 
 export async function GET(request: NextRequest) {
   const rawSize = request.nextUrl.searchParams.get("size");
-  const size: 192 | 512 = rawSize === "512" ? 512 : 192;
+  const size: 180 | 192 | 512 =
+    rawSize === "512" ? 512 : rawSize === "180" ? 180 : 192;
   const gymId = request.nextUrl.searchParams.get("gym");
 
   try {

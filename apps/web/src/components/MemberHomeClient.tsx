@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { QRCodeCanvas } from "qrcode.react";
 import {
+  calculateMembershipStatus,
   formatTime,
   todayInGymTz,
   type ClockStyle,
@@ -30,6 +31,11 @@ export interface MemberCheckInItem {
   outcome: "admitted" | "override";
 }
 
+interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
+}
+
 interface MemberHomeClientProps {
   gym: {
     id: string;
@@ -40,6 +46,8 @@ interface MemberHomeClientProps {
     support_phone: string | null;
     timezone: string;
     clock_style: ClockStyle;
+    expiring_threshold_days: number;
+    grace_days: number;
   };
   member: {
     id: string;
@@ -80,6 +88,16 @@ export function MemberHomeClient({
   const [qrOpen, setQrOpen] = useState(false);
   const qrWrapRef = useRef<HTMLDivElement | null>(null);
 
+  // Offline status, graceful photo fallback & PWA install state (F20)
+  const [isOnline, setIsOnline] = useState(true);
+  const [photoLoadFailed, setPhotoLoadFailed] = useState(false);
+  const [isStandalone, setIsStandalone] = useState(false);
+  const [isIosSafari, setIsIosSafari] = useState(false);
+  const [deferredPrompt, setDeferredPrompt] =
+    useState<BeforeInstallPromptEvent | null>(null);
+  const [installDismissed, setInstallDismissed] = useState(true);
+  const [showIosGuide, setShowIosGuide] = useState(false);
+
   // Activity Ethiopian month navigator
   const todayEth = useMemo(() => toEthiopian(todayIso), [todayIso]);
   const [calYear, setCalYear] = useState(todayEth.year);
@@ -110,10 +128,117 @@ export function MemberHomeClient({
       if (saved === "en" || saved === "am") {
         setLocale(saved);
       }
+      const dismissedKey = `gymlink_install_dismissed_${gym.slug}`;
+      setInstallDismissed(localStorage.getItem(dismissedKey) === "1");
     } catch {
       // Ignore storage errors
     }
-  }, []);
+
+    setIsOnline(typeof navigator !== "undefined" ? navigator.onLine : true);
+    const onOnline = () => setIsOnline(true);
+    const onOffline = () => setIsOnline(false);
+    window.addEventListener("online", onOnline);
+    window.addEventListener("offline", onOffline);
+
+    const standalone =
+      window.matchMedia("(display-mode: standalone)").matches ||
+      Boolean((navigator as Navigator & { standalone?: boolean }).standalone);
+    setIsStandalone(standalone);
+
+    const ua = navigator.userAgent.toLowerCase();
+    const isIos = /iphone|ipad|ipod/.test(ua);
+    const isSafari = /safari/.test(ua) && !/crios|fxios|edgios/.test(ua);
+    setIsIosSafari(isIos && isSafari);
+
+    const onBeforeInstall = (e: Event) => {
+      e.preventDefault();
+      setDeferredPrompt(e as BeforeInstallPromptEvent);
+    };
+    window.addEventListener("beforeinstallprompt", onBeforeInstall);
+
+    return () => {
+      window.removeEventListener("online", onOnline);
+      window.removeEventListener("offline", onOffline);
+      window.removeEventListener("beforeinstallprompt", onBeforeInstall);
+    };
+  }, [gym.slug]);
+
+  // Persist lightweight member pass snapshot to localStorage when online
+  useEffect(() => {
+    if (!isOnline) return;
+    try {
+      localStorage.setItem(
+        `gymlink_member_offline_pass_${gym.slug}`,
+        JSON.stringify({
+          savedAt: new Date().toISOString(),
+          gym: {
+            id: gym.id,
+            name: gym.name,
+            slug: gym.slug,
+            opening_hours: gym.opening_hours,
+            support_phone: gym.support_phone,
+          },
+          member: {
+            id: member.id,
+            full_name: member.full_name,
+            member_code: member.member_code,
+            phone: member.phone,
+            weekly_goal: member.weekly_goal,
+          },
+          membership: {
+            plan_name: membership.plan_name,
+            effective_end_date: membership.effective_end_date,
+          },
+          checkIns: checkIns.slice(0, 60),
+        }),
+      );
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [checkIns, gym, isOnline, member, membership]);
+
+  function handleDismissInstallBanner() {
+    setInstallDismissed(true);
+    try {
+      localStorage.setItem(`gymlink_install_dismissed_${gym.slug}`, "1");
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
+  async function handleTriggerInstall() {
+    if (deferredPrompt) {
+      await deferredPrompt.prompt();
+      const choice = await deferredPrompt.userChoice;
+      setDeferredPrompt(null);
+      if (choice.outcome === "accepted") {
+        handleDismissInstallBanner();
+      }
+      return;
+    }
+    if (isIosSafari) {
+      setShowIosGuide(true);
+    }
+  }
+
+  // Re-evaluate membership status locally when offline so days_left stays accurate
+  const liveMembership = useMemo(() => {
+    if (isOnline) return membership;
+    const localToday = todayInGymTz(gym.timezone);
+    const evaluated = calculateMembershipStatus({
+      effectiveEndDate: membership.effective_end_date,
+      today: localToday,
+      expiringThresholdDays: gym.expiring_threshold_days,
+      graceDays: gym.grace_days,
+    });
+    return {
+      plan_name: membership.plan_name,
+      effective_end_date: membership.effective_end_date,
+      status: evaluated.status,
+      days_left: evaluated.daysLeft,
+      is_last_day: evaluated.isLastDay,
+    };
+  }, [gym.expiring_threshold_days, gym.grace_days, gym.timezone, isOnline, membership]);
 
   function handleLocaleChange(next: MemberLocale) {
     setLocale(next);
@@ -127,39 +252,39 @@ export function MemberHomeClient({
   const t = MEMBER_STRINGS[locale];
 
   const badge =
-    membership.status === "active"
+    liveMembership.status === "active"
       ? {
           bg: "bg-[#DCFCE7] border-[#86EFAC]",
           dot: "bg-[#16A34A]",
           text: "text-[#16A34A]",
           label:
-            membership.days_left !== null
-              ? `${t.statusActive} · ${t.statusDaysLeft(membership.days_left)}`
+            liveMembership.days_left !== null
+              ? `${t.statusActive} · ${t.statusDaysLeft(liveMembership.days_left)}`
               : t.statusActive,
         }
-      : membership.status === "expiring" || membership.status === "grace"
+      : liveMembership.status === "expiring" || liveMembership.status === "grace"
         ? {
             bg: "bg-[#FEF3C7] border-[#FCD34D]",
             dot: "bg-[#D97706]",
             text: "text-[#B45309]",
-            label: membership.is_last_day
+            label: liveMembership.is_last_day
               ? t.statusLastDay
-              : t.statusDaysLeft(membership.days_left ?? 0),
+              : t.statusDaysLeft(liveMembership.days_left ?? 0),
           }
         : {
             bg: "bg-[#FEE2E2] border-[#FCA5A5]",
             dot: "bg-[#DC2626]",
             text: "text-[#DC2626]",
             label:
-              membership.days_left !== null
-                ? t.statusExpiredAgo(Math.abs(membership.days_left))
+              liveMembership.days_left !== null
+                ? t.statusExpiredAgo(Math.abs(liveMembership.days_left))
                 : t.statusExpired,
           };
 
   const showRenewPrompt =
-    membership.status === "expiring" ||
-    membership.status === "grace" ||
-    membership.status === "expired";
+    liveMembership.status === "expiring" ||
+    liveMembership.status === "grace" ||
+    liveMembership.status === "expired";
 
   const progressPct = Math.min(
     100,
@@ -409,15 +534,83 @@ export function MemberHomeClient({
           </div>
         </header>
 
+        {!isOnline ? (
+          <div
+            role="status"
+            className="rounded-xl bg-[#FEF3C7] border border-[#FCD34D] px-3.5 py-2.5 text-[12px] font-bold text-[#92400E] flex items-center gap-2"
+          >
+            <span className="material-symbols-outlined text-[18px]">
+              wifi_off
+            </span>
+            <span>{t.offlineSavedPass}</span>
+          </div>
+        ) : null}
+
         {/* HOME TAB */}
         {activeTab === "home" ? (
           <>
+            {!isStandalone &&
+            !installDismissed &&
+            (deferredPrompt || isIosSafari) ? (
+              <section className="bg-[#eff5f3] rounded-2xl border border-[#bbcac7] p-4 flex flex-col gap-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-start gap-2.5">
+                    <div className="w-9 h-9 rounded-xl bg-[#006a63] text-white flex items-center justify-center shrink-0">
+                      <span className="material-symbols-outlined text-[20px]">
+                        install_mobile
+                      </span>
+                    </div>
+                    <div>
+                      <p className="text-[14px] font-extrabold text-[#161d1c]">
+                        {t.installAppTitle(gym.name)}
+                      </p>
+                      <p className="text-[12px] text-[#3c4947] mt-0.5 leading-snug">
+                        {isIosSafari && !deferredPrompt
+                          ? t.iosInstallHint
+                          : t.installAppDesc}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleDismissInstallBanner}
+                    aria-label={t.dismiss}
+                    className="w-8 h-8 rounded-lg hover:bg-[#e3eae7] text-[#3c4947] flex items-center justify-center shrink-0"
+                  >
+                    <span className="material-symbols-outlined text-[18px]">
+                      close
+                    </span>
+                  </button>
+                </div>
+
+                {deferredPrompt ? (
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void handleTriggerInstall()}
+                      className="min-h-[42px] px-4 rounded-xl bg-[#006a63] hover:bg-[#00504a] text-white text-[13px] font-bold flex-1"
+                    >
+                      {t.installBtn}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleDismissInstallBanner}
+                      className="min-h-[42px] px-3 rounded-xl bg-white border border-[#bbcac7] text-[#3c4947] text-[13px] font-bold"
+                    >
+                      {t.dismiss}
+                    </button>
+                  </div>
+                ) : null}
+              </section>
+            ) : null}
+
             <section className="bg-white rounded-2xl border border-[#e3eae7] shadow-[0_2px_8px_rgba(15,23,42,0.06)] p-5 flex flex-col gap-4">
               <div className="flex items-center gap-3.5">
-                {member.photo_url ? (
+                {member.photo_url && !photoLoadFailed ? (
                   <img
                     src={member.photo_url}
                     alt={member.full_name}
+                    onError={() => setPhotoLoadFailed(true)}
                     className="w-16 h-16 rounded-2xl object-cover border border-[#bbcac7] shrink-0 bg-[#eff5f3]"
                   />
                 ) : (
@@ -447,7 +640,7 @@ export function MemberHomeClient({
                     {t.currentPlan}
                   </p>
                   <p className="text-[15px] font-bold text-[#161d1c] mt-0.5 truncate">
-                    {membership.plan_name ?? t.noActivePlan}
+                    {liveMembership.plan_name ?? t.noActivePlan}
                   </p>
                 </div>
                 <div className="rounded-xl bg-[#eff5f3] p-3">
@@ -455,16 +648,16 @@ export function MemberHomeClient({
                     {t.validUntil}
                   </p>
                   <p className="text-[14px] font-bold text-[#161d1c] mt-0.5">
-                    {membership.effective_end_date
+                    {liveMembership.effective_end_date
                       ? formatEthiopianDateLocalized(
-                          membership.effective_end_date,
+                          liveMembership.effective_end_date,
                           locale,
                         )
                       : "—"}
                   </p>
-                  {membership.effective_end_date ? (
+                  {liveMembership.effective_end_date ? (
                     <p className="text-[11px] text-[#6c7a77]">
-                      {membership.effective_end_date}
+                      {liveMembership.effective_end_date}
                     </p>
                   ) : null}
                 </div>
@@ -664,10 +857,11 @@ export function MemberHomeClient({
                 {t.profilePhoto}
               </h2>
               <div className="flex items-center gap-4">
-                {member.photo_url ? (
+                {member.photo_url && !photoLoadFailed ? (
                   <img
                     src={member.photo_url}
                     alt={member.full_name}
+                    onError={() => setPhotoLoadFailed(true)}
                     className="w-16 h-16 rounded-2xl object-cover border border-[#bbcac7] bg-[#eff5f3]"
                   />
                 ) : (
@@ -812,6 +1006,38 @@ export function MemberHomeClient({
                 </button>
               </div>
             </section>
+
+            {/* Install App (hidden when already in standalone mode) */}
+            {!isStandalone && (deferredPrompt || isIosSafari) ? (
+              <section className="bg-white rounded-2xl border border-[#e3eae7] p-5 flex flex-col gap-3">
+                <div className="flex items-center gap-2.5">
+                  <span className="material-symbols-outlined text-[22px] text-[#006a63]">
+                    install_mobile
+                  </span>
+                  <h2 className="text-[16px] font-extrabold text-[#161d1c]">
+                    {t.installSectionTitle}
+                  </h2>
+                </div>
+                <p className="text-[13px] text-[#3c4947] leading-relaxed">
+                  {t.installAppDesc}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => void handleTriggerInstall()}
+                  className="min-h-[48px] rounded-xl bg-[#006a63] hover:bg-[#00504a] text-white font-bold text-[14px] inline-flex items-center justify-center gap-2"
+                >
+                  <span className="material-symbols-outlined text-[18px]">
+                    download
+                  </span>
+                  <span>{t.installBtn}</span>
+                </button>
+                {showIosGuide ? (
+                  <p className="text-[12px] font-semibold text-[#006a63] bg-[#eff5f3] rounded-xl px-3 py-2.5">
+                    {t.iosInstallHint}
+                  </p>
+                ) : null}
+              </section>
+            ) : null}
 
             {/* Gym Support & Sign Out */}
             <section className="bg-white rounded-2xl border border-[#e3eae7] p-5 flex flex-col gap-3">

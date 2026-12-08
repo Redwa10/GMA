@@ -23,7 +23,11 @@ interface PageProps {
   params: Promise<{ slug: string }>;
 }
 
-async function getPublicGym(slug: string): Promise<PublicGymBranding | null> {
+interface PublicGymWithMeta extends PublicGymBranding {
+  updated_at?: string | null;
+}
+
+async function getPublicGym(slug: string): Promise<PublicGymWithMeta | null> {
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("get_public_gym_landing", {
     p_slug: slug,
@@ -31,7 +35,7 @@ async function getPublicGym(slug: string): Promise<PublicGymBranding | null> {
   if (error || !Array.isArray(data) || data.length === 0) {
     return null;
   }
-  return data[0] as PublicGymBranding;
+  return data[0] as PublicGymWithMeta;
 }
 
 export async function generateMetadata({
@@ -59,12 +63,27 @@ export async function generateMetadata({
   const canonical = getCanonicalGymUrl(gym.slug, requestOrigin);
 
   const indexable = !user;
+  const versionParam = gym.updated_at
+    ? `&v=${encodeURIComponent(gym.updated_at)}`
+    : "";
+  const appleIconUrl = gym.logo_url
+    ? `/api/pwa-icon?gym=${encodeURIComponent(gym.id)}&size=180${versionParam}`
+    : "/api/pwa-icon?size=180";
 
   return {
     title: `${gym.name} — Member Portal | GymLink`,
     description: gym.opening_hours
       ? `Sign in to the ${gym.name} member portal on GymLink. Open: ${gym.opening_hours}.`
       : `Sign in to the ${gym.name} member portal on GymLink to view your membership and check-in pass.`,
+    manifest: `/m/${encodeURIComponent(gym.slug)}/manifest.webmanifest`,
+    icons: {
+      apple: [{ url: appleIconUrl, sizes: "180x180", type: "image/png" }],
+    },
+    appleWebApp: {
+      capable: true,
+      title: gym.name,
+      statusBarStyle: "default",
+    },
     alternates: {
       canonical,
     },
@@ -228,6 +247,8 @@ export default async function MemberGymPage({ params }: PageProps) {
         timezone,
         clock_style:
           gymSettings?.clock_style === "ethiopian" ? "ethiopian" : "standard",
+        expiring_threshold_days: gymSettings?.expiring_threshold_days ?? 3,
+        grace_days: gymSettings?.grace_days ?? 0,
       }}
       member={{
         id: memberRow.id,

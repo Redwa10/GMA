@@ -31,11 +31,6 @@ export default function RootLayout({
   return (
     <html lang="en">
       <head>
-        <link
-          rel="manifest"
-          href="/manifest.webmanifest"
-          crossOrigin="use-credentials"
-        />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link
           rel="preconnect"

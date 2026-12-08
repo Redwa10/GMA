@@ -97,6 +97,15 @@ export const MEMBER_STRINGS = {
     cancel: "Cancel",
     confirmDelete: "Yes, Delete Account",
     deleting: "Deleting...",
+    // PWA & Offline (F20)
+    offlineSavedPass: "Offline — Showing saved pass",
+    installAppTitle: (gymName: string) => `Install ${gymName}`,
+    installAppDesc:
+      "Add to your home screen for quick offline QR pass access at the gym entrance.",
+    installBtn: "Install App",
+    iosInstallHint: 'On iPhone: tap Share, then "Add to Home Screen".',
+    dismiss: "Not now",
+    installSectionTitle: "Install App",
   },
   am: {
     tabHome: "መነሻ",
@@ -163,5 +172,14 @@ export const MEMBER_STRINGS = {
     cancel: "ተወው",
     confirmDelete: "አዎ፣ መለያ ሰርዝ",
     deleting: "በመሰረዝ ላይ...",
+    // PWA & Offline (F20)
+    offlineSavedPass: "ከመስመር ውጭ — የተቀመጠ ካርድ",
+    installAppTitle: (gymName: string) => `${gymName}ን ይጫኑ`,
+    installAppDesc:
+      "በጂም መግቢያ ያለ ኢንተርኔት በፍጥነት QR ኮድ ለማሳየት ወደ መነሻ ገጽዎ ያክሉት።",
+    installBtn: "መተግበሪያ ጫን",
+    iosInstallHint: 'በአይፎን ላይ፡ Share ይንኩ፣ ከዚያ "Add to Home Screen" ይምረጡ።',
+    dismiss: "በኋላ",
+    installSectionTitle: "መተግበሪያ ጫን",
   },
 } as const;

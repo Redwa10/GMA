@@ -46,12 +46,19 @@ export default async function DashboardLayout({
   );
 
   return (
-    <AppShellClient
-      memberships={memberships}
-      activeMembership={activeMembership}
-      todayIso={todayIso}
-    >
-      {children}
-    </AppShellClient>
+    <>
+      <link
+        rel="manifest"
+        href="/manifest.webmanifest"
+        crossOrigin="use-credentials"
+      />
+      <AppShellClient
+        memberships={memberships}
+        activeMembership={activeMembership}
+        todayIso={todayIso}
+      >
+        {children}
+      </AppShellClient>
+    </>
   );
 }
