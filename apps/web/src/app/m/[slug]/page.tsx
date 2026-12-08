@@ -2,12 +2,21 @@ import Link from "next/link";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
+import {
+  calculateMembershipStatus,
+  getEffectiveEndDate,
+  todayInGymTz,
+  type MembershipInterval,
+} from "@gympass/shared";
 import { createClient } from "@/lib/supabase/server";
 import { getCanonicalGymUrl } from "@/lib/site-url";
+import { computeWeeklyStreak } from "@/lib/member-streak";
 import {
   MemberOtpLoginClient,
   type PublicGymBranding,
 } from "@/components/MemberOtpLoginClient";
+import { MemberPhotoOnboardingClient } from "@/components/MemberPhotoOnboardingClient";
+import { MemberHomeClient } from "@/components/MemberHomeClient";
 import { MemberSignOutButton } from "@/components/MemberSignOutButton";
 
 interface PageProps {
@@ -49,8 +58,6 @@ export async function generateMetadata({
   const requestOrigin = host ? `${proto}://${host}` : null;
   const canonical = getCanonicalGymUrl(gym.slug, requestOrigin);
 
-  // Keep public unauthenticated gym landing pages indexable for search,
-  // and keep authenticated member/account views non-indexable.
   const indexable = !user;
 
   return {
@@ -84,20 +91,26 @@ export default async function MemberGymPage({ params }: PageProps) {
     return <MemberOtpLoginClient gymBranding={gym} />;
   }
 
-  const [{ data: memberRow }, { count: totalGyms }] = await Promise.all([
-    supabase
-      .from("members")
-      .select("id, full_name, member_code, phone, photo_path")
-      .eq("gym_id", gym.id)
-      .eq("user_id", user.id)
-      .is("anonymized_at", null)
-      .maybeSingle(),
-    supabase
-      .from("members")
-      .select("id", { count: "exact", head: true })
-      .eq("user_id", user.id)
-      .is("anonymized_at", null),
-  ]);
+  const [{ data: memberRow }, { count: totalGyms }, { data: gymSettings }] =
+    await Promise.all([
+      supabase
+        .from("members")
+        .select("id, full_name, member_code, phone, photo_path, weekly_goal")
+        .eq("gym_id", gym.id)
+        .eq("user_id", user.id)
+        .is("anonymized_at", null)
+        .maybeSingle(),
+      supabase
+        .from("members")
+        .select("id", { count: "exact", head: true })
+        .eq("user_id", user.id)
+        .is("anonymized_at", null),
+      supabase
+        .from("gyms")
+        .select("timezone, expiring_threshold_days, grace_days")
+        .eq("id", gym.id)
+        .maybeSingle(),
+    ]);
 
   if (!memberRow) {
     return (
@@ -132,71 +145,101 @@ export default async function MemberGymPage({ params }: PageProps) {
     );
   }
 
+  // Enforce mandatory member-only profile photo before accessing Home & QR pass (ASSUMPTION A18)
+  if (!memberRow.photo_path) {
+    return (
+      <MemberPhotoOnboardingClient
+        gymId={gym.id}
+        gymName={gym.name}
+        gymLogoUrl={gym.logo_url}
+        memberId={memberRow.id}
+        memberName={memberRow.full_name}
+        memberCode={memberRow.member_code}
+      />
+    );
+  }
+
+  const [{ data: membershipRows }, { data: checkInRows }, signedPhoto] =
+    await Promise.all([
+      supabase
+        .from("memberships")
+        .select("end_date, status, plan:plans(name)")
+        .eq("gym_id", gym.id)
+        .eq("member_id", memberRow.id)
+        .order("end_date", { ascending: false }),
+      supabase
+        .from("check_ins")
+        .select("checked_in_at")
+        .eq("gym_id", gym.id)
+        .eq("member_id", memberRow.id)
+        .eq("status", "valid")
+        .in("outcome", ["admitted", "override"])
+        .order("checked_in_at", { ascending: false })
+        .limit(365),
+      supabase.storage
+        .from("member-photos")
+        .createSignedUrl(memberRow.photo_path, 3600),
+    ]);
+
+  const timezone = gymSettings?.timezone || "Africa/Addis_Ababa";
+  const todayIso = todayInGymTz(timezone);
+
+  const normalizedMemberships = (membershipRows ?? []).map((row) => {
+    const rawPlan = Array.isArray(row.plan) ? row.plan[0] : row.plan;
+    return {
+      endDate: row.end_date as string,
+      status: row.status as "valid" | "voided",
+      planName: (rawPlan?.name as string | null) ?? null,
+    };
+  });
+
+  const intervals: MembershipInterval[] = normalizedMemberships.map((m) => ({
+    endDate: m.endDate,
+    status: m.status,
+  }));
+
+  const effectiveEndDate = getEffectiveEndDate(intervals);
+  const statusResult = calculateMembershipStatus({
+    effectiveEndDate,
+    today: todayIso,
+    expiringThresholdDays: gymSettings?.expiring_threshold_days ?? 3,
+    graceDays: gymSettings?.grace_days ?? 0,
+  });
+
+  const latestValid = normalizedMemberships.find((m) => m.status === "valid");
+  const streak = computeWeeklyStreak({
+    checkInTimestamps: (checkInRows ?? []).map(
+      (r) => r.checked_in_at as string,
+    ),
+    todayIso,
+    timezone,
+    weeklyGoal: memberRow.weekly_goal ?? 3,
+  });
+
   return (
-    <main className="min-h-screen bg-[#f4fbf8] px-4 py-8">
-      <div className="w-full max-w-lg mx-auto flex flex-col gap-6">
-        <header className="bg-white rounded-2xl shadow-[0_1px_4px_rgba(15,23,42,0.06)] p-4 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            {gym.logo_url ? (
-              <img
-                src={gym.logo_url}
-                alt={gym.name}
-                className="w-11 h-11 rounded-xl object-cover bg-[#eff5f3] shrink-0"
-              />
-            ) : (
-              <div className="w-11 h-11 rounded-xl bg-[#006a63] text-white flex items-center justify-center shrink-0">
-                <span className="material-symbols-outlined text-[22px]">
-                  fitness_center
-                </span>
-              </div>
-            )}
-            <div className="min-w-0">
-              <p className="text-[11px] font-bold uppercase tracking-wider text-[#006a63]">
-                GymLink Member
-              </p>
-              <h1 className="text-[18px] font-extrabold text-[#161d1c] truncate">
-                {gym.name}
-              </h1>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2 shrink-0">
-            {(totalGyms ?? 0) > 1 ? (
-              <Link
-                href="/m"
-                className="h-10 px-3 rounded-xl bg-[#eff5f3] hover:bg-[#e3eae7] text-[#006a63] text-[12px] font-bold inline-flex items-center gap-1"
-              >
-                <span className="material-symbols-outlined text-[16px]">
-                  swap_horiz
-                </span>
-                <span>Switch</span>
-              </Link>
-            ) : null}
-            <MemberSignOutButton />
-          </div>
-        </header>
-
-        <section className="bg-white rounded-2xl shadow-[0_1px_4px_rgba(15,23,42,0.06)] p-6 flex flex-col gap-3">
-          <p className="text-[11px] font-bold uppercase tracking-wider text-[#6c7a77]">
-            Signed In Member
-          </p>
-          <h2 className="text-[22px] font-extrabold text-[#161d1c]">
-            {memberRow.full_name}
-          </h2>
-          <p className="text-[14px] font-mono text-[#3c4947]">
-            {memberRow.member_code} &bull; {memberRow.phone}
-          </p>
-          {gym.opening_hours ? (
-            <p className="text-[13px] text-[#3c4947]">
-              Hours: {gym.opening_hours}
-            </p>
-          ) : null}
-          <div className="rounded-xl bg-[#eff5f3] p-4 text-[13px] text-[#3c4947] mt-1">
-            Your membership card, QR pass, and mandatory profile photo setup
-            will appear here in the next update (F18–F19).
-          </div>
-        </section>
-      </div>
-    </main>
+    <MemberHomeClient
+      gym={{
+        name: gym.name,
+        slug: gym.slug,
+        logo_url: gym.logo_url,
+        opening_hours: gym.opening_hours,
+        support_phone: gym.support_phone,
+      }}
+      member={{
+        id: memberRow.id,
+        full_name: memberRow.full_name,
+        member_code: memberRow.member_code,
+        photo_url: signedPhoto.data?.signedUrl ?? null,
+      }}
+      membership={{
+        plan_name: latestValid?.planName ?? null,
+        effective_end_date: effectiveEndDate,
+        status: statusResult.status,
+        days_left: statusResult.daysLeft,
+        is_last_day: statusResult.isLastDay,
+      }}
+      streak={streak}
+      totalGyms={totalGyms ?? 1}
+    />
   );
 }
