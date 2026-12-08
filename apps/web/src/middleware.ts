@@ -1,5 +1,6 @@
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { extractGymSubdomain } from "@/lib/site-url";
 
 interface MiddlewareCookieToSet {
   name: string;
@@ -7,12 +8,46 @@ interface MiddlewareCookieToSet {
   options?: CookieOptions;
 }
 
+const SUBDOMAIN_PASSTHROUGH_PREFIXES = [
+  "/m",
+  "/api",
+  "/_next",
+  "/icons",
+  "/manifest.webmanifest",
+  "/privacy",
+  "/terms",
+  "/sitemap.xml",
+  "/robots.txt",
+];
+
 export async function middleware(request: NextRequest) {
-  let response = NextResponse.next({
-    request: {
-      headers: request.headers,
-    },
-  });
+  const { pathname } = request.nextUrl;
+  const subdomainSlug = extractGymSubdomain(request.headers.get("host"));
+
+  let rewriteUrl: URL | null = null;
+  if (
+    subdomainSlug &&
+    !SUBDOMAIN_PASSTHROUGH_PREFIXES.some(
+      (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
+    )
+  ) {
+    rewriteUrl = request.nextUrl.clone();
+    rewriteUrl.pathname =
+      pathname === "/"
+        ? `/m/${subdomainSlug}`
+        : `/m/${subdomainSlug}${pathname}`;
+  }
+
+  const makeResponse = () =>
+    rewriteUrl
+      ? NextResponse.rewrite(rewriteUrl, {
+          request: { headers: request.headers },
+        })
+      : NextResponse.next({
+          request: { headers: request.headers },
+        });
+
+  let response = makeResponse();
 
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -30,9 +65,7 @@ export async function middleware(request: NextRequest) {
         cookiesToSet.forEach(({ name, value }) =>
           request.cookies.set(name, value),
         );
-        response = NextResponse.next({
-          request,
-        });
+        response = makeResponse();
         cookiesToSet.forEach(({ name, value, options }) =>
           response.cookies.set(name, value, options),
         );
@@ -40,7 +73,7 @@ export async function middleware(request: NextRequest) {
     },
   });
 
-  // Refresh session cookie when expired; route-level guards in (dashboard)/layout.tsx handle redirects.
+  // Refresh session cookie when expired; route-level guards handle redirects.
   await supabase.auth.getUser();
 
   return response;
@@ -48,6 +81,6 @@ export async function middleware(request: NextRequest) {
 
 export const config = {
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|privacy|terms|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
+    "/((?!_next/static|_next/image|favicon.ico|privacy|terms|sitemap\\.xml|robots\\.txt|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
   ],
 };

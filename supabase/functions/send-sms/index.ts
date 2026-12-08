@@ -75,6 +75,41 @@ Deno.serve(async (req) => {
     });
   }
 
+  // Per-phone (5 / 15m) and per-IP (20 / 15m) rate limits (ASSUMPTION A19)
+  const forwardedFor = req.headers.get("x-forwarded-for") ?? "";
+  const clientIp =
+    forwardedFor.split(",")[0]?.trim() ||
+    req.headers.get("x-real-ip")?.trim() ||
+    null;
+
+  const { data: rateResult, error: rateError } = await supabase.rpc(
+    "check_sms_rate_limit",
+    {
+      p_phone_digits: digits,
+      p_ip_address: clientIp,
+      p_max_per_phone: 5,
+      p_max_per_ip: 20,
+      p_window_minutes: 15,
+    },
+  );
+
+  if (rateError) {
+    return new Response(
+      JSON.stringify({ error: "Rate limit check failed" }),
+      { status: 500, headers: JSON_HEADERS },
+    );
+  }
+
+  if (rateResult && rateResult.allowed === false) {
+    return new Response(
+      JSON.stringify({
+        error: "Too many verification code requests. Please wait 15 minutes and try again.",
+        reason: rateResult.reason,
+      }),
+      { status: 429, headers: JSON_HEADERS },
+    );
+  }
+
   // Dev bypass vs. Production AfroMessage
   if (Deno.env.get("AFROMESSAGE_ENABLED") !== "true") {
     console.log(`[DEV SMS] To: ${phone} | OTP: ${otp}`);
