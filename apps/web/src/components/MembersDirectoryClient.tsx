@@ -36,6 +36,7 @@ interface MembersDirectoryClientProps {
   clockStyle: "standard" | "ethiopian";
   graceDays: number;
   expiringThresholdDays: number;
+  isOwner?: boolean;
   members: DirectoryMemberRow[];
   plans: DirectoryPlanFilter[];
 }
@@ -91,6 +92,7 @@ export function MembersDirectoryClient({
   clockStyle,
   graceDays,
   expiringThresholdDays,
+  isOwner = false,
   members,
   plans,
 }: MembersDirectoryClientProps) {
@@ -188,15 +190,28 @@ export function MembersDirectoryClient({
             </div>
           </div>
 
-          <Link
-            href="/members/new"
-            className="h-12 px-5 bg-primary-container hover:bg-primary text-on-primary rounded-xl font-semibold text-[14px] flex items-center justify-center gap-2 shadow-md transition-all self-start lg:self-auto"
-          >
-            <span className="material-symbols-outlined text-[20px]">
-              person_add
-            </span>
-            <span>+ Register New Member</span>
-          </Link>
+          <div className="flex flex-wrap items-center gap-2.5 self-start lg:self-auto">
+            {isOwner ? (
+              <Link
+                href="/members/import"
+                className="h-12 px-4 bg-surface-container-low hover:bg-surface-container-high text-on-surface rounded-xl font-semibold text-[14px] flex items-center justify-center gap-2 transition-all"
+              >
+                <span className="material-symbols-outlined text-[20px] text-primary">
+                  upload_file
+                </span>
+                <span>Import CSV</span>
+              </Link>
+            ) : null}
+            <Link
+              href="/members/new"
+              className="h-12 px-5 bg-primary-container hover:bg-primary text-on-primary rounded-xl font-semibold text-[14px] flex items-center justify-center gap-2 shadow-md transition-all"
+            >
+              <span className="material-symbols-outlined text-[20px]">
+                person_add
+              </span>
+              <span>+ Register New Member</span>
+            </Link>
+          </div>
         </div>
 
         {/* Live Metric Strip */}

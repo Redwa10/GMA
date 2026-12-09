@@ -176,6 +176,7 @@ export default async function MembersDirectoryPage() {
       clockStyle={gym.clock_style}
       graceDays={gym.grace_days}
       expiringThresholdDays={gym.expiring_threshold_days}
+      isOwner={activeMembership.role === "owner"}
       members={members}
       plans={plans}
     />

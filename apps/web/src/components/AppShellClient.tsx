@@ -37,7 +37,7 @@ const NAV_ITEMS: NavItem[] = [
   },
   {
     label: "Import Members",
-    href: "/import",
+    href: "/members/import",
     icon: "upload_file",
     ownerOnly: true,
   },
