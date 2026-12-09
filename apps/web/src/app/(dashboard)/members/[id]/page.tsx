@@ -39,7 +39,9 @@ export default async function MemberProfilePage({
 
   const { data: memberRow, error: memberError } = await supabase
     .from("members")
-    .select("id, full_name, member_code, phone, created_at, anonymized_at")
+    .select(
+      "id, full_name, member_code, phone, photo_path, created_at, anonymized_at",
+    )
     .eq("id", id)
     .eq("gym_id", gymId)
     .maybeSingle();
@@ -56,6 +58,7 @@ export default async function MemberProfilePage({
     { data: paymentRows, error: paymentsError },
     { data: checkInRows, error: checkInsError },
     { data: activePlanRows, error: activePlansError },
+    signedPhotoResult,
   ] = await Promise.all([
     supabase
       .from("memberships")
@@ -87,6 +90,11 @@ export default async function MemberProfilePage({
       .eq("gym_id", gymId)
       .eq("is_active", true)
       .order("created_at", { ascending: true }),
+    memberRow.photo_path
+      ? supabase.storage
+          .from("member-photos")
+          .createSignedUrl(memberRow.photo_path, 3600)
+      : Promise.resolve({ data: null, error: null }),
   ]);
 
   if (membershipsError) {
@@ -203,6 +211,7 @@ export default async function MemberProfilePage({
         full_name: memberRow.full_name,
         member_code: memberRow.member_code,
         phone: memberRow.phone ?? "",
+        photo_url: signedPhotoResult.data?.signedUrl ?? null,
         created_at: memberRow.created_at,
       }}
       status={statusResult.status}

@@ -188,11 +188,11 @@ export default async function MemberGymPage({ params }: PageProps) {
         .order("end_date", { ascending: false }),
       supabase
         .from("check_ins")
-        .select("id, checked_in_at, outcome")
+        .select("id, checked_in_at, outcome, status_at_scan, override_reason")
         .eq("gym_id", gym.id)
         .eq("member_id", memberRow.id)
         .eq("status", "valid")
-        .in("outcome", ["admitted", "override"])
+        .in("outcome", ["admitted", "override", "denied"])
         .order("checked_in_at", { ascending: false })
         .limit(365),
       supabase.storage
@@ -226,10 +226,11 @@ export default async function MemberGymPage({ params }: PageProps) {
   });
 
   const latestValid = normalizedMemberships.find((m) => m.status === "valid");
+  const validVisitRows = (checkInRows ?? []).filter(
+    (r) => r.outcome === "admitted" || r.outcome === "override",
+  );
   const streak = computeWeeklyStreak({
-    checkInTimestamps: (checkInRows ?? []).map(
-      (r) => r.checked_in_at as string,
-    ),
+    checkInTimestamps: validVisitRows.map((r) => r.checked_in_at as string),
     todayIso,
     timezone,
     weeklyGoal: memberRow.weekly_goal ?? 3,
@@ -270,7 +271,15 @@ export default async function MemberGymPage({ params }: PageProps) {
       checkIns={(checkInRows ?? []).map((r) => ({
         id: r.id as string,
         checked_in_at: r.checked_in_at as string,
-        outcome: r.outcome as "admitted" | "override",
+        outcome: r.outcome as "admitted" | "override" | "denied",
+        status_at_scan:
+          (r.status_at_scan as
+            | "active"
+            | "expiring"
+            | "grace"
+            | "expired"
+            | null) ?? null,
+        override_reason: (r.override_reason as string | null) ?? null,
       }))}
       todayIso={todayIso}
       totalGyms={totalGyms ?? 1}

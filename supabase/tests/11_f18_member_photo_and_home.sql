@@ -2,7 +2,7 @@ BEGIN;
 
 SET search_path TO public, extensions;
 
-SELECT plan(7);
+SELECT plan(10);
 
 -- Setup two linked member users in Gym A
 INSERT INTO auth.users (id, phone, phone_confirmed_at, created_at, updated_at)
@@ -94,6 +94,29 @@ SELECT is(
   (SELECT count(*)::integer FROM public.audit_logs WHERE entity_id = 'dddddddd-1111-4111-8111-000000000001' AND action = 'set_own_member_photo'),
   1,
   'set_own_member_photo writes an audit_logs entry'
+);
+
+-- 5. Safe Storage RLS path helpers never throw on non-UUID paths and enforce ownership
+SELECT is(
+  private.is_staff_member_photo_path('11111111-1111-4111-8111-111111111100/dddddddd-1111-4111-8111-000000000001/avatar.jpg'),
+  true,
+  'Gym owner passes is_staff_member_photo_path for their gym'
+);
+
+SELECT is(
+  private.is_staff_member_photo_path('not-a-uuid/logo.png'),
+  false,
+  'is_staff_member_photo_path returns false safely for non-UUID paths'
+);
+
+SELECT set_config('request.jwt.claims', '{"sub":"cccccccc-1111-4111-8111-000000000001","role":"authenticated"}', true);
+SELECT set_config('request.jwt.claim.sub', 'cccccccc-1111-4111-8111-000000000001', true);
+
+SELECT is(
+  private.is_own_member_photo_path('11111111-1111-4111-8111-111111111100/dddddddd-1111-4111-8111-000000000001/avatar.jpg')
+    AND NOT private.is_own_member_photo_path('not-a-uuid/file.jpg'),
+  true,
+  'is_own_member_photo_path allows own <gym_id>/<member_id>/ path and safely rejects non-UUID paths'
 );
 
 SELECT * FROM finish(true);

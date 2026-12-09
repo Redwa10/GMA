@@ -77,6 +77,7 @@ interface MemberProfileClientProps {
     full_name: string;
     member_code: string;
     phone: string;
+    photo_url: string | null;
     created_at: string;
   };
   status: MemberAccessStatus;
@@ -166,6 +167,7 @@ export function MemberProfileClient({
   const router = useRouter();
   const [activeTab, setActiveTab] = useState<DossierTab>("checkins");
   const [printOpen, setPrintOpen] = useState(false);
+  const [photoFailed, setPhotoFailed] = useState(false);
 
   // Renewal modal state
   const defaultPlan = activePlans[0] ?? null;
@@ -403,9 +405,18 @@ export function MemberProfileClient({
       {/* Member Identity Banner */}
       <div className="no-print bg-surface-container-lowest rounded-2xl p-6 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-6 relative overflow-hidden">
         <div className="flex flex-col sm:flex-row items-start sm:items-center gap-5 min-w-0">
-          <div className="w-20 h-20 rounded-2xl bg-primary-fixed text-on-primary-fixed font-extrabold text-[24px] flex items-center justify-center shadow-sm flex-shrink-0">
-            {getInitials(member.full_name)}
-          </div>
+          {member.photo_url && !photoFailed ? (
+            <img
+              src={member.photo_url}
+              alt={member.full_name}
+              onError={() => setPhotoFailed(true)}
+              className="w-20 h-20 rounded-2xl object-cover border border-outline-variant/40 shadow-sm flex-shrink-0 bg-surface-container"
+            />
+          ) : (
+            <div className="w-20 h-20 rounded-2xl bg-primary-fixed text-on-primary-fixed font-extrabold text-[24px] flex items-center justify-center shadow-sm flex-shrink-0">
+              {getInitials(member.full_name)}
+            </div>
+          )}
 
           <div className="flex flex-col min-w-0 gap-1.5">
             <div className="flex flex-wrap items-center gap-2.5">

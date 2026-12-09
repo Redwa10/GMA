@@ -117,13 +117,28 @@ export function MemberPhotoOnboardingClient({
         return;
       }
 
-      const { error: rpcError } = await supabase.rpc("set_own_member_photo", {
-        p_member_id: memberId,
-        p_photo_path: path,
-      });
+      const { data: rpcData, error: rpcError } = await supabase.rpc(
+        "set_own_member_photo",
+        {
+          p_member_id: memberId,
+          p_photo_path: path,
+        },
+      );
 
-      if (rpcError) {
-        setErrorMsg(rpcError.message);
+      const savedPhotoPath = (
+        rpcData as { photo_path?: string | null } | null
+      )?.photo_path;
+
+      if (rpcError || !savedPhotoPath) {
+        await supabase.storage
+          .from("member-photos")
+          .remove([path])
+          .catch(() => {});
+        setErrorMsg(
+          rpcError
+            ? `Could not save photo to your profile: ${rpcError.message}`
+            : "Could not confirm photo was saved. Please try again.",
+        );
         return;
       }
 

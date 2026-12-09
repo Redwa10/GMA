@@ -33,7 +33,7 @@ export default async function MembersDirectoryPage() {
   ] = await Promise.all([
     supabase
       .from("members")
-      .select("id, full_name, member_code, phone, created_at")
+      .select("id, full_name, member_code, phone, photo_path, created_at")
       .eq("gym_id", gymId)
       .is("anonymized_at", null)
       .order("created_at", { ascending: false }),
@@ -107,6 +107,26 @@ export default async function MembersDirectoryPage() {
     }
   }
 
+  const photoPaths = Array.from(
+    new Set(
+      (memberRows ?? [])
+        .map((m) => m.photo_path as string | null)
+        .filter((p): p is string => Boolean(p)),
+    ),
+  );
+
+  const signedUrlByPath = new Map<string, string>();
+  if (photoPaths.length > 0) {
+    const { data: signedRows } = await supabase.storage
+      .from("member-photos")
+      .createSignedUrls(photoPaths, 3600);
+    for (const item of signedRows ?? []) {
+      if (item.path && item.signedUrl) {
+        signedUrlByPath.set(item.path, item.signedUrl);
+      }
+    }
+  }
+
   const members: DirectoryMemberRow[] = (memberRows ?? []).map((m) => {
     const memberMemberships = membershipsByMember.get(m.id) ?? [];
     const intervals: MembershipInterval[] = memberMemberships.map((ms) => ({
@@ -130,6 +150,9 @@ export default async function MembersDirectoryPage() {
       full_name: m.full_name,
       member_code: m.member_code,
       phone: m.phone ?? "",
+      photo_url: m.photo_path
+        ? (signedUrlByPath.get(m.photo_path) ?? null)
+        : null,
       latest_plan_id: latestAny?.plan_id ?? null,
       latest_plan_name: latestAny?.plan_name ?? null,
       effective_end_date: effectiveEndDate,

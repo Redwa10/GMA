@@ -11,7 +11,11 @@ import {
   type ClockStyle,
   type MemberAccessStatus,
 } from "@gympass/shared";
-import { toEthiopian } from "@gympass/shared/calendar";
+import {
+  daysInEthiopianMonth,
+  fromEthiopian,
+  toEthiopian,
+} from "@gympass/shared/calendar";
 import { createClient } from "@/lib/supabase/client";
 import { compressToSquareJpeg } from "@/lib/compress-photo";
 import { getInitials } from "@/lib/ethiopian-format";
@@ -28,7 +32,9 @@ import { MemberSignOutButton } from "@/components/MemberSignOutButton";
 export interface MemberCheckInItem {
   id: string;
   checked_in_at: string;
-  outcome: "admitted" | "override";
+  outcome: "admitted" | "override" | "denied";
+  status_at_scan?: MemberAccessStatus | null;
+  override_reason?: string | null;
 }
 
 interface BeforeInstallPromptEvent extends Event {
@@ -163,6 +169,11 @@ export function MemberHomeClient({
     };
   }, [gym.slug]);
 
+  // Reset photo load fallback whenever a refreshed signed URL arrives
+  useEffect(() => {
+    setPhotoLoadFailed(false);
+  }, [member.photo_url]);
+
   // Persist lightweight member pass snapshot to localStorage when online
   useEffect(() => {
     if (!isOnline) return;
@@ -291,25 +302,50 @@ export function MemberHomeClient({
     Math.round((streak.visitsThisWeek / streak.weeklyGoal) * 100),
   );
 
-  // Attended dates mapped to Ethiopian YYYY-M-D keys
-  const attendedEthKeys = useMemo(() => {
-    const set = new Set<string>();
+  const validCheckIns = useMemo(
+    () =>
+      checkIns.filter(
+        (ci) => ci.outcome === "admitted" || ci.outcome === "override",
+      ),
+    [checkIns],
+  );
+
+  // Attended dates (admitted/override) & denied-only dates mapped to Ethiopian YYYY-M-D keys
+  const { attendedEthKeys, deniedOnlyEthKeys } = useMemo(() => {
+    const attended = new Set<string>();
+    const denied = new Set<string>();
     for (const ci of checkIns) {
       const localIso = todayInGymTz(gym.timezone, new Date(ci.checked_in_at));
       const eth = toEthiopian(localIso);
-      set.add(`${eth.year}-${eth.month}-${eth.day}`);
+      const key = `${eth.year}-${eth.month}-${eth.day}`;
+      if (ci.outcome === "admitted" || ci.outcome === "override") {
+        attended.add(key);
+      } else if (ci.outcome === "denied") {
+        denied.add(key);
+      }
     }
-    return set;
+    for (const key of attended) {
+      denied.delete(key);
+    }
+    return { attendedEthKeys: attended, deniedOnlyEthKeys: denied };
   }, [checkIns, gym.timezone]);
 
-  const monthDaysCount = useMemo(() => {
-    if (calMonth < 13) return 30;
-    return calYear % 4 === 3 ? 6 : 5;
+  const monthDaysCount = useMemo(
+    () => daysInEthiopianMonth(calYear, calMonth),
+    [calMonth, calYear],
+  );
+
+  // Leading blank cells so day 1 aligns with its true weekday column (Mon=0 .. Sun=6)
+  const leadingBlankDays = useMemo(() => {
+    const firstDayIso = fromEthiopian(calYear, calMonth, 1);
+    const [y, m, d] = firstDayIso.split("-").map(Number);
+    const jsDay = new Date(Date.UTC(y, m - 1, d)).getUTCDay(); // 0=Sun..6=Sat
+    return (jsDay + 6) % 7; // 0=Mon..6=Sun
   }, [calMonth, calYear]);
 
   const visitsThisEthMonth = useMemo(() => {
     let count = 0;
-    for (const ci of checkIns) {
+    for (const ci of validCheckIns) {
       const localIso = todayInGymTz(gym.timezone, new Date(ci.checked_in_at));
       const eth = toEthiopian(localIso);
       if (eth.year === todayEth.year && eth.month === todayEth.month) {
@@ -317,7 +353,7 @@ export function MemberHomeClient({
       }
     }
     return count;
-  }, [checkIns, gym.timezone, todayEth.month, todayEth.year]);
+  }, [gym.timezone, todayEth.month, todayEth.year, validCheckIns]);
 
   function handlePrevMonth() {
     if (calMonth === 1) {
@@ -400,12 +436,25 @@ export function MemberHomeClient({
         return;
       }
 
-      const { error: rpcErr } = await supabase.rpc("set_own_member_photo", {
-        p_member_id: member.id,
-        p_photo_path: newPath,
-      });
-      if (rpcErr) {
-        setPhotoErr(rpcErr.message);
+      const { data: rpcData, error: rpcErr } = await supabase.rpc(
+        "set_own_member_photo",
+        {
+          p_member_id: member.id,
+          p_photo_path: newPath,
+        },
+      );
+      const savedPath = (rpcData as { photo_path?: string | null } | null)
+        ?.photo_path;
+      if (rpcErr || !savedPath) {
+        await supabase.storage
+          .from("member-photos")
+          .remove([newPath])
+          .catch(() => {});
+        setPhotoErr(
+          rpcErr
+            ? rpcErr.message
+            : "Could not confirm photo was saved. Please try again.",
+        );
         return;
       }
 
@@ -416,6 +465,7 @@ export function MemberHomeClient({
           .catch(() => {});
       }
 
+      setPhotoLoadFailed(false);
       setPhotoMsg(t.photoUpdated);
       router.refresh();
     } catch (err) {
@@ -730,7 +780,7 @@ export function MemberHomeClient({
                   {t.totalVisits}
                 </p>
                 <p className="text-[28px] font-extrabold text-[#161d1c] mt-1">
-                  {checkIns.length}
+                  {validCheckIns.length}
                 </p>
               </div>
               <div className="bg-white rounded-2xl border border-[#e3eae7] p-4">
@@ -743,8 +793,8 @@ export function MemberHomeClient({
               </div>
             </div>
 
-            {/* Ethiopian-Calendar Attendance Grid */}
-            <section className="bg-white rounded-2xl border border-[#e3eae7] p-5 flex flex-col gap-4">
+            {/* Ethiopian-Calendar Attendance Grid (7-column Mon–Sun aligned) */}
+            <section className="bg-white rounded-2xl border border-[#e3eae7] p-5 flex flex-col gap-3.5">
               <div className="flex items-center justify-between gap-2">
                 <h2 className="text-[16px] font-extrabold text-[#161d1c]">
                   {t.attendanceCalendar}
@@ -770,11 +820,30 @@ export function MemberHomeClient({
                 </div>
               </div>
 
-              <div className="grid grid-cols-6 gap-2">
+              <div className="grid grid-cols-7 gap-1.5 text-center">
+                {t.weekdays.map((dayLabel) => (
+                  <div
+                    key={dayLabel}
+                    className="text-[11px] font-bold text-[#6c7a77] py-1"
+                  >
+                    {dayLabel}
+                  </div>
+                ))}
+              </div>
+
+              <div className="grid grid-cols-7 gap-1.5">
+                {Array.from({ length: leadingBlankDays }, (_, idx) => (
+                  <div
+                    key={`blank-${idx}`}
+                    aria-hidden="true"
+                    className="h-10"
+                  />
+                ))}
                 {Array.from({ length: monthDaysCount }, (_, idx) => {
                   const dayNum = idx + 1;
                   const key = `${calYear}-${calMonth}-${dayNum}`;
                   const attended = attendedEthKeys.has(key);
+                  const deniedOnly = !attended && deniedOnlyEthKeys.has(key);
                   const isToday =
                     calYear === todayEth.year &&
                     calMonth === todayEth.month &&
@@ -786,13 +855,26 @@ export function MemberHomeClient({
                       className={`h-10 rounded-xl flex items-center justify-center text-[13px] font-bold ${
                         attended
                           ? "bg-[#09b4a8] text-white shadow-xs"
-                          : "bg-[#eff5f3] text-[#3c4947]"
+                          : deniedOnly
+                            ? "bg-[#FEE2E2] text-[#DC2626] border border-[#FCA5A5]"
+                            : "bg-[#eff5f3] text-[#3c4947]"
                       } ${isToday ? "ring-2 ring-[#006a63] ring-offset-1" : ""}`}
                     >
                       {dayNum}
                     </div>
                   );
                 })}
+              </div>
+
+              <div className="flex items-center gap-4 pt-1 text-[11px] font-semibold text-[#6c7a77]">
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-full bg-[#09b4a8]" />
+                  {t.calendarLegendVisited}
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-full bg-[#FEE2E2] border border-[#FCA5A5]" />
+                  {t.calendarLegendDenied}
+                </span>
               </div>
             </section>
 
@@ -812,12 +894,19 @@ export function MemberHomeClient({
                       gym.timezone,
                       new Date(ci.checked_in_at),
                     );
+                    const denialDetail =
+                      ci.outcome === "denied"
+                        ? ci.override_reason?.trim() ||
+                          (ci.status_at_scan === "expired"
+                            ? t.deniedReasonExpired
+                            : t.deniedReasonGeneric)
+                        : null;
                     return (
                       <div
                         key={ci.id}
                         className="py-3 flex items-center justify-between gap-3"
                       >
-                        <div>
+                        <div className="min-w-0">
                           <p className="text-[14px] font-bold text-[#161d1c]">
                             {formatEthiopianDateLocalized(localIso, locale)}
                           </p>
@@ -827,17 +916,26 @@ export function MemberHomeClient({
                               locale,
                             })}
                           </p>
+                          {denialDetail ? (
+                            <p className="text-[11px] font-semibold text-[#DC2626] mt-0.5 truncate">
+                              {denialDetail}
+                            </p>
+                          ) : null}
                         </div>
                         <span
-                          className={`px-2.5 py-1 rounded-full text-[11px] font-bold ${
-                            ci.outcome === "override"
-                              ? "bg-[#FEF3C7] text-[#B45309]"
-                              : "bg-[#DCFCE7] text-[#15803D]"
+                          className={`px-2.5 py-1 rounded-full text-[11px] font-bold shrink-0 ${
+                            ci.outcome === "denied"
+                              ? "bg-[#FEE2E2] text-[#DC2626]"
+                              : ci.outcome === "override"
+                                ? "bg-[#FEF3C7] text-[#B45309]"
+                                : "bg-[#DCFCE7] text-[#15803D]"
                           }`}
                         >
-                          {ci.outcome === "override"
-                            ? t.outcomeOverride
-                            : t.outcomeAdmitted}
+                          {ci.outcome === "denied"
+                            ? t.outcomeDenied
+                            : ci.outcome === "override"
+                              ? t.outcomeOverride
+                              : t.outcomeAdmitted}
                         </span>
                       </div>
                     );

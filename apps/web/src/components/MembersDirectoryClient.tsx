@@ -14,6 +14,7 @@ export interface DirectoryMemberRow {
   full_name: string;
   member_code: string;
   phone: string;
+  photo_url: string | null;
   latest_plan_id: string | null;
   latest_plan_name: string | null;
   effective_end_date: string | null;
@@ -98,6 +99,7 @@ export function MembersDirectoryClient({
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [planFilter, setPlanFilter] = useState<string>("all");
   const [page, setPage] = useState(1);
+  const [brokenPhotos, setBrokenPhotos] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
@@ -475,9 +477,23 @@ export function MembersDirectoryClient({
                     >
                       <td className="py-3 px-4">
                         <div className="flex items-center gap-3">
-                          <div className="w-10 h-10 rounded-full bg-primary-fixed text-on-primary-fixed font-bold text-[13px] flex items-center justify-center flex-shrink-0">
-                            {getInitials(m.full_name)}
-                          </div>
+                          {m.photo_url && !brokenPhotos[m.id] ? (
+                            <img
+                              src={m.photo_url}
+                              alt={m.full_name}
+                              onError={() =>
+                                setBrokenPhotos((prev) => ({
+                                  ...prev,
+                                  [m.id]: true,
+                                }))
+                              }
+                              className="w-10 h-10 rounded-full object-cover border border-outline-variant/40 flex-shrink-0 bg-surface-container"
+                            />
+                          ) : (
+                            <div className="w-10 h-10 rounded-full bg-primary-fixed text-on-primary-fixed font-bold text-[13px] flex items-center justify-center flex-shrink-0">
+                              {getInitials(m.full_name)}
+                            </div>
+                          )}
                           <div className="flex flex-col min-w-0">
                             <span className="font-semibold text-on-surface truncate group-hover:text-primary transition-colors">
                               {m.full_name}
