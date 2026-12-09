@@ -20,6 +20,7 @@ export default function robots(): MetadataRoute.Robots {
           "/staff",
           "/billing",
           "/import",
+          "/admin",
         ],
       },
     ],
