@@ -5,6 +5,16 @@ import { useRouter } from "next/navigation";
 import { ETHIOPIAN_PHONE_REGEX } from "@gympass/shared";
 import { createClient } from "@/lib/supabase/client";
 import type { GymRecord } from "@/lib/gym-types";
+import {
+  buildGymThemePalette,
+  DEFAULT_GYM_PRIMARY_COLOR,
+  DEFAULT_GYM_THEME_PRESET,
+  GYM_THEME_PRESETS,
+  HEX_COLOR_REGEX,
+  normalizeHexColor,
+  normalizeThemePreset,
+  type GymThemePresetId,
+} from "@/lib/gym-theme";
 
 interface BranchSettingsClientProps {
   gym: GymRecord;
@@ -21,6 +31,20 @@ export function BranchSettingsClient({ gym }: BranchSettingsClientProps) {
   const [duplicateWindowMins, setDuplicateWindowMins] = useState(
     String(gym.duplicate_scan_window_mins),
   );
+  const [themePreset, setThemePreset] = useState<GymThemePresetId>(() =>
+    normalizeThemePreset(gym.theme_preset),
+  );
+  const [primaryColor, setPrimaryColor] = useState(() =>
+    normalizeHexColor(gym.primary_color),
+  );
+  const [hexInput, setHexInput] = useState(() =>
+    normalizeHexColor(gym.primary_color),
+  );
+  const [applyToDashboard, setApplyToDashboard] = useState(
+    gym.apply_theme_to_dashboard ?? true,
+  );
+
+  const previewPalette = buildGymThemePalette(primaryColor);
 
   const [uploadingLogo, setUploadingLogo] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -97,6 +121,12 @@ export function BranchSettingsClient({ gym }: BranchSettingsClientProps) {
       return;
     }
 
+    const normalizedHex = hexInput.trim().toLowerCase();
+    if (!HEX_COLOR_REGEX.test(normalizedHex)) {
+      setErrorMsg("Primary color must be a valid 6-digit hex code (#rrggbb).");
+      return;
+    }
+
     setSaving(true);
     try {
       const supabase = createClient();
@@ -108,6 +138,9 @@ export function BranchSettingsClient({ gym }: BranchSettingsClientProps) {
         p_expiring_threshold_days: parsedExpiring,
         p_grace_days: 0,
         p_duplicate_scan_window_mins: parsedDuplicate,
+        p_theme_preset: themePreset,
+        p_primary_color: normalizedHex,
+        p_apply_theme_to_dashboard: applyToDashboard,
       });
 
       if (error) {
@@ -298,6 +331,260 @@ export function BranchSettingsClient({ gym }: BranchSettingsClientProps) {
                   placeholder="+251911000000"
                   className="w-full h-[50px] px-4 rounded-xl bg-surface-container-low text-on-surface font-semibold text-[14px] border border-outline-variant/50 focus:outline-none focus:border-primary"
                 />
+              </div>
+            </div>
+          </div>
+
+          {/* Card 3: Brand & Theme */}
+          <div className="bg-surface-container-lowest rounded-xl shadow-sm p-6 flex flex-col gap-5">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-surface-container-low flex items-center justify-center text-primary">
+                  <span className="material-symbols-outlined text-[22px]">
+                    palette
+                  </span>
+                </div>
+                <div className="flex flex-col">
+                  <h2 className="text-[18px] font-bold text-on-surface">
+                    Brand &amp; Theme
+                  </h2>
+                  <span className="text-[12px] text-on-surface-variant">
+                    Customize your Member PWA, Web App Manifest, and optional
+                    dashboard colors
+                  </span>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setThemePreset(DEFAULT_GYM_THEME_PRESET);
+                  setPrimaryColor(DEFAULT_GYM_PRIMARY_COLOR);
+                  setHexInput(DEFAULT_GYM_PRIMARY_COLOR);
+                }}
+                className="text-[12px] font-semibold text-primary hover:underline cursor-pointer shrink-0"
+              >
+                Reset to Default
+              </button>
+            </div>
+
+            {/* Curated High-Contrast Presets */}
+            <div className="flex flex-col gap-2">
+              <span className="text-[12px] font-semibold uppercase tracking-wider text-on-surface-variant">
+                Curated Presets
+              </span>
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                {GYM_THEME_PRESETS.map((preset) => {
+                  const selected =
+                    themePreset === preset.id && primaryColor === preset.hex;
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() => {
+                        setThemePreset(preset.id);
+                        setPrimaryColor(preset.hex);
+                        setHexInput(preset.hex);
+                      }}
+                      className={`h-11 px-3 rounded-xl border text-[13px] font-bold flex items-center gap-2.5 transition-all cursor-pointer ${
+                        selected
+                          ? "border-primary bg-surface-container-low ring-2 ring-primary/25 text-on-surface"
+                          : "border-outline-variant/60 bg-surface-container-lowest hover:bg-surface-container-low text-on-surface"
+                      }`}
+                    >
+                      <span
+                        className="w-5 h-5 rounded-full shrink-0 border border-black/10"
+                        style={{ backgroundColor: preset.hex }}
+                      />
+                      <span className="truncate">{preset.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Custom Hex Picker + Contrast Readout */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-end">
+              <div className="flex flex-col gap-1.5">
+                <label
+                  htmlFor="primary-color-hex"
+                  className="text-[12px] font-semibold uppercase tracking-wider text-on-surface-variant"
+                >
+                  Custom Brand Color
+                </label>
+                <div className="flex items-center gap-2.5">
+                  <input
+                    type="color"
+                    aria-label="Pick custom brand color"
+                    value={primaryColor}
+                    onChange={(e) => {
+                      const next = e.target.value.toLowerCase();
+                      setThemePreset("custom");
+                      setPrimaryColor(next);
+                      setHexInput(next);
+                    }}
+                    className="w-12 h-[48px] rounded-xl border border-outline-variant/60 bg-surface-container-low p-1 cursor-pointer shrink-0"
+                  />
+                  <input
+                    id="primary-color-hex"
+                    type="text"
+                    value={hexInput}
+                    onChange={(e) => {
+                      const raw = e.target.value;
+                      setHexInput(raw);
+                      const cleaned = raw.trim().toLowerCase();
+                      if (HEX_COLOR_REGEX.test(cleaned)) {
+                        const matchingPreset = GYM_THEME_PRESETS.find(
+                          (p) => p.hex === cleaned,
+                        );
+                        setThemePreset(matchingPreset ? matchingPreset.id : "custom");
+                        setPrimaryColor(cleaned);
+                      }
+                    }}
+                    placeholder="#006a63"
+                    maxLength={7}
+                    className="w-full h-[48px] px-3.5 rounded-xl bg-surface-container-low text-on-surface font-mono font-bold text-[14px] border border-outline-variant/50 focus:outline-none focus:border-primary"
+                  />
+                </div>
+              </div>
+
+              <div className="rounded-xl bg-surface-container-low px-4 py-3 flex items-center justify-between gap-3">
+                <div className="flex flex-col">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-on-surface-variant">
+                    Button Text Contrast
+                  </span>
+                  <span className="text-[13px] font-bold text-on-surface">
+                    {previewPalette.contrastRatio.toFixed(1)}:1 (
+                    {previewPalette.contrastRatio >= 4.5
+                      ? "WCAG AA"
+                      : "Large text"}
+                    )
+                  </span>
+                </div>
+                <span
+                  className="px-3 py-1.5 rounded-lg text-[12px] font-bold shadow-xs"
+                  style={{
+                    backgroundColor: previewPalette.primary,
+                    color: previewPalette.onPrimary,
+                  }}
+                >
+                  Sample Aa
+                </span>
+              </div>
+            </div>
+
+            {/* Scope Toggle: Apply to Owner & Staff Dashboard */}
+            <label className="rounded-xl bg-surface-container-low p-4 flex items-center justify-between gap-4 cursor-pointer">
+              <div className="flex flex-col">
+                <span className="text-[14px] font-bold text-on-surface">
+                  Apply custom theme to Owner &amp; Staff Dashboard too
+                </span>
+                <span className="text-[12px] text-on-surface-variant">
+                  When off, your Owner &amp; Staff portal stays in default
+                  GymLink emerald while your Member PWA uses your custom colors.
+                </span>
+              </div>
+              <input
+                type="checkbox"
+                checked={applyToDashboard}
+                onChange={(e) => setApplyToDashboard(e.target.checked)}
+                className="w-5 h-5 accent-primary cursor-pointer shrink-0"
+              />
+            </label>
+
+            {/* Live Mini-Preview of Member Pass Card */}
+            <div className="flex flex-col gap-2">
+              <span className="text-[12px] font-semibold uppercase tracking-wider text-on-surface-variant">
+                Live Member Pass Preview
+              </span>
+              <div
+                className="rounded-2xl p-4 border"
+                style={{
+                  backgroundColor: previewPalette.bg,
+                  borderColor: previewPalette.border,
+                }}
+              >
+                <div className="max-w-sm mx-auto bg-white rounded-2xl border border-[#e3eae7] shadow-xs p-4 flex flex-col gap-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div
+                        className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 overflow-hidden"
+                        style={{
+                          backgroundColor: previewPalette.primary,
+                          color: previewPalette.onPrimary,
+                        }}
+                      >
+                        {logoUrl ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            src={logoUrl}
+                            alt=""
+                            className="w-full h-full object-cover"
+                          />
+                        ) : (
+                          <span className="material-symbols-outlined text-[18px]">
+                            fitness_center
+                          </span>
+                        )}
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-[14px] font-extrabold text-[#161d1c] truncate">
+                          {gym.name}
+                        </p>
+                        <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#DCFCE7] border border-[#86EFAC] text-[#16A34A] text-[10px] font-bold uppercase">
+                          <span className="w-1.5 h-1.5 rounded-full bg-[#16A34A]" />
+                          Active · 24d left
+                        </div>
+                      </div>
+                    </div>
+                    <span
+                      className="px-2.5 py-1 rounded-full text-[11px] font-bold shrink-0"
+                      style={{
+                        backgroundColor: previewPalette.tint,
+                        color: previewPalette.primary,
+                      }}
+                    >
+                      3 / 3 wks
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <div
+                      className="rounded-xl p-2.5"
+                      style={{ backgroundColor: previewPalette.tint }}
+                    >
+                      <p className="text-[10px] font-bold uppercase text-[#6c7a77]">
+                        Current Plan
+                      </p>
+                      <p className="text-[12px] font-bold text-[#161d1c]">
+                        Monthly Pro
+                      </p>
+                    </div>
+                    <div
+                      className="rounded-xl p-2.5"
+                      style={{ backgroundColor: previewPalette.tint }}
+                    >
+                      <p className="text-[10px] font-bold uppercase text-[#6c7a77]">
+                        Valid Until
+                      </p>
+                      <p className="text-[12px] font-bold text-[#161d1c]">
+                        Tahsas 24, 2019
+                      </p>
+                    </div>
+                  </div>
+
+                  <div
+                    className="h-10 rounded-xl font-bold text-[13px] flex items-center justify-center gap-1.5"
+                    style={{
+                      backgroundColor: previewPalette.primary,
+                      color: previewPalette.onPrimary,
+                    }}
+                  >
+                    <span className="material-symbols-outlined text-[18px]">
+                      qr_code_2
+                    </span>
+                    <span>Show check-in code</span>
+                  </div>
+                </div>
               </div>
             </div>
           </div>

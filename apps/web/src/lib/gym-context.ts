@@ -48,7 +48,10 @@ export async function getGymContext(): Promise<GymContextData> {
         duplicate_scan_window_mins,
         opening_hours,
         support_phone,
-        logo_url
+        logo_url,
+        theme_preset,
+        primary_color,
+        apply_theme_to_dashboard
       )
     `,
     )

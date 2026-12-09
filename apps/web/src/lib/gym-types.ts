@@ -14,6 +14,9 @@ export interface GymRecord {
   opening_hours: string | null;
   support_phone: string | null;
   logo_url: string | null;
+  theme_preset: string;
+  primary_color: string;
+  apply_theme_to_dashboard: boolean;
 }
 
 export interface StaffMembership {

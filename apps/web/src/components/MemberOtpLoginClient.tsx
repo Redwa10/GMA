@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ETHIOPIAN_PHONE_REGEX } from "@gympass/shared";
 import { createClient } from "@/lib/supabase/client";
+import { buildGymThemeStyle } from "@/lib/gym-theme";
 
 export interface PublicGymBranding {
   id: string;
@@ -13,6 +14,8 @@ export interface PublicGymBranding {
   logo_url: string | null;
   opening_hours: string | null;
   support_phone: string | null;
+  theme_preset?: string | null;
+  primary_color?: string | null;
 }
 
 function normalizePhone(raw: string): string {
@@ -106,7 +109,10 @@ export function MemberOtpLoginClient({
   }
 
   return (
-    <main className="min-h-screen bg-[#f4fbf8] flex flex-col justify-center px-4 py-10">
+    <main
+      style={buildGymThemeStyle(gymBranding?.primary_color)}
+      className="min-h-screen bg-[var(--gym-bg)] flex flex-col justify-center px-4 py-10"
+    >
       <div className="w-full max-w-md mx-auto bg-white rounded-2xl shadow-[0_1px_6px_rgba(15,23,42,0.08)] p-6 sm:p-8 flex flex-col gap-6">
         {/* Header / Branding */}
         <div className="flex items-center gap-3.5">
@@ -114,17 +120,17 @@ export function MemberOtpLoginClient({
             <img
               src={gymBranding.logo_url}
               alt={gymBranding.name}
-              className="w-12 h-12 rounded-xl object-cover bg-[#eff5f3] shrink-0"
+              className="w-12 h-12 rounded-xl object-cover bg-[var(--gym-tint)] shrink-0"
             />
           ) : (
-            <div className="w-12 h-12 rounded-xl bg-[#006a63] text-white flex items-center justify-center shrink-0">
+            <div className="w-12 h-12 rounded-xl bg-[var(--gym-primary)] text-[var(--gym-on-primary)] flex items-center justify-center shrink-0">
               <span className="material-symbols-outlined text-[24px]">
                 fitness_center
               </span>
             </div>
           )}
           <div className="min-w-0">
-            <p className="text-[11px] font-bold uppercase tracking-wider text-[#006a63]">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--gym-primary)]">
               GymLink Member Portal
             </p>
             <h1 className="text-[22px] font-extrabold text-[#161d1c] tracking-tight truncate">
@@ -134,7 +140,7 @@ export function MemberOtpLoginClient({
         </div>
 
         {gymBranding?.opening_hours || gymBranding?.support_phone ? (
-          <div className="rounded-xl bg-[#eff5f3] px-4 py-3 text-[13px] text-[#3c4947] flex flex-col gap-1">
+          <div className="rounded-xl bg-[var(--gym-tint)] px-4 py-3 text-[13px] text-[#3c4947] flex flex-col gap-1">
             {gymBranding.opening_hours ? (
               <div>
                 <span className="font-bold text-[#161d1c]">Hours:</span>{" "}
@@ -178,7 +184,7 @@ export function MemberOtpLoginClient({
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
                 placeholder="+251911223344"
-                className="h-12 px-3.5 rounded-xl bg-[#eff5f3] border border-[#bbcac7] text-[15px] font-mono text-[#161d1c] focus:outline-none focus:ring-2 focus:ring-[#006a63]/30"
+                className="h-12 px-3.5 rounded-xl bg-[var(--gym-tint)] border border-[var(--gym-border)] text-[15px] font-mono text-[#161d1c] focus:outline-none focus:ring-2 focus:ring-[var(--gym-primary)]/30"
               />
               <p className="text-[12px] text-[#6c7a77]">
                 Use the Ethiopian mobile number registered at your gym&apos;s
@@ -189,7 +195,7 @@ export function MemberOtpLoginClient({
             <button
               type="submit"
               disabled={loading}
-              className="h-12 rounded-xl bg-[#006a63] text-white font-bold text-[15px] hover:bg-[#00504a] transition-colors disabled:opacity-50"
+              className="h-12 rounded-xl bg-[var(--gym-primary)] text-[var(--gym-on-primary)] font-bold text-[15px] hover:bg-[var(--gym-primary-hover)] transition-colors disabled:opacity-50"
             >
               {loading ? "Sending code..." : "Send Verification Code"}
             </button>
@@ -212,14 +218,14 @@ export function MemberOtpLoginClient({
                 value={otp}
                 onChange={(e) => setOtp(e.target.value.replace(/\D/g, "").slice(0, 6))}
                 placeholder="000000"
-                className="h-12 px-3.5 rounded-xl bg-[#eff5f3] border border-[#bbcac7] text-[20px] font-mono tracking-[0.35em] text-center text-[#161d1c] focus:outline-none focus:ring-2 focus:ring-[#006a63]/30"
+                className="h-12 px-3.5 rounded-xl bg-[var(--gym-tint)] border border-[var(--gym-border)] text-[20px] font-mono tracking-[0.35em] text-center text-[#161d1c] focus:outline-none focus:ring-2 focus:ring-[var(--gym-primary)]/30"
               />
             </div>
 
             <button
               type="submit"
               disabled={loading}
-              className="h-12 rounded-xl bg-[#006a63] text-white font-bold text-[15px] hover:bg-[#00504a] transition-colors disabled:opacity-50"
+              className="h-12 rounded-xl bg-[var(--gym-primary)] text-[var(--gym-on-primary)] font-bold text-[15px] hover:bg-[var(--gym-primary-hover)] transition-colors disabled:opacity-50"
             >
               {loading ? "Verifying..." : "Verify & Sign In"}
             </button>
@@ -232,7 +238,7 @@ export function MemberOtpLoginClient({
                 setErrorMsg(null);
                 setInfoMsg(null);
               }}
-              className="h-10 rounded-xl bg-[#e9efed] text-[#161d1c] font-semibold text-[13px]"
+              className="h-10 rounded-xl bg-[var(--gym-tint)] text-[#161d1c] font-semibold text-[13px]"
             >
               Change Phone Number
             </button>
@@ -240,10 +246,10 @@ export function MemberOtpLoginClient({
         )}
 
         <footer className="border-t border-[#e3eae7] pt-4 flex items-center justify-between text-[12px] text-[#6c7a77]">
-          <Link href="/privacy" className="hover:text-[#006a63] underline">
+          <Link href="/privacy" className="hover:text-[var(--gym-primary)] underline">
             Privacy Policy
           </Link>
-          <Link href="/terms" className="hover:text-[#006a63] underline">
+          <Link href="/terms" className="hover:text-[var(--gym-primary)] underline">
             Terms
           </Link>
         </footer>

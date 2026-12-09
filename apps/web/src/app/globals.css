@@ -1,16 +1,16 @@
 @import "tailwindcss";
 
 @theme inline {
-  /* Stitch Color Tokens */
-  --color-primary: #006a63;
-  --color-primary-container: #09b4a8;
-  --color-on-primary: #ffffff;
-  --color-on-primary-container: #003f3a;
-  --color-primary-fixed: #72f7ea;
-  --color-primary-fixed-dim: #50dbce;
-  --color-on-primary-fixed: #00201d;
-  --color-on-primary-fixed-variant: #00504a;
-  --color-inverse-primary: #50dbce;
+  /* Stitch Color Tokens (supports per-gym --gym-* CSS overrides with emerald defaults) */
+  --color-primary: var(--gym-primary, #006a63);
+  --color-primary-container: var(--gym-primary-container, #09b4a8);
+  --color-on-primary: var(--gym-on-primary, #ffffff);
+  --color-on-primary-container: var(--gym-on-primary-container, #003f3a);
+  --color-primary-fixed: var(--gym-primary-fixed, #72f7ea);
+  --color-primary-fixed-dim: var(--gym-primary-fixed-dim, #50dbce);
+  --color-on-primary-fixed: var(--gym-on-primary-fixed, #00201d);
+  --color-on-primary-fixed-variant: var(--gym-on-primary-fixed-variant, #00504a);
+  --color-inverse-primary: var(--gym-inverse-primary, #50dbce);
 
   --color-secondary: #4a6360;
   --color-secondary-container: #c9e5e0;
@@ -40,7 +40,7 @@
   --color-surface-container-high: #e9e8e7;
   --color-surface-container-highest: #e3e2e2;
   --color-surface-variant: #e3e2e2;
-  --color-surface-tint: #006a63;
+  --color-surface-tint: var(--gym-primary, #006a63);
   --color-inverse-surface: #303031;
   --color-inverse-on-surface: #f2f0f0;
 

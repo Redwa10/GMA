@@ -1,8 +1,28 @@
 import type { ReactNode } from "react";
+import type { Viewport } from "next";
 import { todayInGymTz } from "@gympass/shared";
 import { getGymContext } from "@/lib/gym-context";
+import {
+  buildGymThemeStyle,
+  DEFAULT_GYM_PRIMARY_COLOR,
+  normalizeHexColor,
+} from "@/lib/gym-theme";
 import { AppShellClient } from "@/components/AppShellClient";
 import { SignOutButton } from "@/components/SignOutButton";
+
+export async function generateViewport(): Promise<Viewport> {
+  try {
+    const { activeMembership } = await getGymContext();
+    if (activeMembership?.gym.apply_theme_to_dashboard) {
+      return {
+        themeColor: normalizeHexColor(activeMembership.gym.primary_color),
+      };
+    }
+  } catch {
+    // Fall back to default GymLink emerald
+  }
+  return { themeColor: DEFAULT_GYM_PRIMARY_COLOR };
+}
 
 export default async function DashboardLayout({
   children,
@@ -44,9 +64,12 @@ export default async function DashboardLayout({
   const todayIso = todayInGymTz(
     activeMembership.gym.timezone || "Africa/Addis_Ababa",
   );
+  const dashboardThemeStyle = activeMembership.gym.apply_theme_to_dashboard
+    ? buildGymThemeStyle(activeMembership.gym.primary_color)
+    : undefined;
 
   return (
-    <>
+    <div style={dashboardThemeStyle}>
       <link
         rel="manifest"
         href="/manifest.webmanifest"
@@ -59,6 +82,6 @@ export default async function DashboardLayout({
       >
         {children}
       </AppShellClient>
-    </>
+    </div>
   );
 }

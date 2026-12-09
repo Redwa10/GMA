@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import {
   calculateMembershipStatus,
   getEffectiveEndDate,
@@ -10,6 +10,11 @@ import {
 } from "@gympass/shared";
 import { createClient } from "@/lib/supabase/server";
 import { getCanonicalGymUrl } from "@/lib/site-url";
+import {
+  buildGymThemeStyle,
+  normalizeHexColor,
+  normalizeThemePreset,
+} from "@/lib/gym-theme";
 import { computeWeeklyStreak } from "@/lib/member-streak";
 import {
   MemberOtpLoginClient,
@@ -24,7 +29,19 @@ interface PageProps {
 }
 
 interface PublicGymWithMeta extends PublicGymBranding {
+  theme_preset?: string | null;
+  primary_color?: string | null;
   updated_at?: string | null;
+}
+
+export async function generateViewport({
+  params,
+}: PageProps): Promise<Viewport> {
+  const { slug } = await params;
+  const gym = await getPublicGym(slug);
+  return {
+    themeColor: normalizeHexColor(gym?.primary_color),
+  };
 }
 
 async function getPublicGym(slug: string): Promise<PublicGymWithMeta | null> {
@@ -133,7 +150,10 @@ export default async function MemberGymPage({ params }: PageProps) {
 
   if (!memberRow) {
     return (
-      <main className="min-h-screen bg-[#f4fbf8] flex flex-col justify-center px-4 py-10">
+      <main
+        style={buildGymThemeStyle(gym.primary_color)}
+        className="min-h-screen bg-[var(--gym-bg)] flex flex-col justify-center px-4 py-10"
+      >
         <div className="w-full max-w-md mx-auto bg-white rounded-2xl shadow-[0_1px_6px_rgba(15,23,42,0.08)] p-6 sm:p-8 flex flex-col gap-5 text-center">
           <div className="w-12 h-12 rounded-xl bg-[#ffdad6] text-[#93000a] flex items-center justify-center mx-auto">
             <span className="material-symbols-outlined text-[24px]">
@@ -153,7 +173,7 @@ export default async function MemberGymPage({ params }: PageProps) {
           <div className="flex flex-col gap-2.5">
             <Link
               href="/m"
-              className="h-11 rounded-xl bg-[#006a63] text-white font-bold text-[14px] flex items-center justify-center"
+              className="h-11 rounded-xl bg-[var(--gym-primary)] text-[var(--gym-on-primary)] font-bold text-[14px] flex items-center justify-center"
             >
               {(totalGyms ?? 0) > 0 ? "Go to Gym Switcher" : "Back"}
             </Link>
@@ -171,6 +191,7 @@ export default async function MemberGymPage({ params }: PageProps) {
         gymId={gym.id}
         gymName={gym.name}
         gymLogoUrl={gym.logo_url}
+        gymPrimaryColor={normalizeHexColor(gym.primary_color)}
         memberId={memberRow.id}
         memberName={memberRow.full_name}
         memberCode={memberRow.member_code}
@@ -250,6 +271,8 @@ export default async function MemberGymPage({ params }: PageProps) {
           gymSettings?.clock_style === "ethiopian" ? "ethiopian" : "standard",
         expiring_threshold_days: gymSettings?.expiring_threshold_days ?? 3,
         grace_days: gymSettings?.grace_days ?? 0,
+        theme_preset: normalizeThemePreset(gym.theme_preset),
+        primary_color: normalizeHexColor(gym.primary_color),
       }}
       member={{
         id: memberRow.id,

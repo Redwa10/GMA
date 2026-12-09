@@ -19,6 +19,7 @@ import {
 import { createClient } from "@/lib/supabase/client";
 import { compressToSquareJpeg } from "@/lib/compress-photo";
 import { getInitials } from "@/lib/ethiopian-format";
+import { buildGymThemePalette, buildGymThemeStyle } from "@/lib/gym-theme";
 import {
   formatEthiopianDateLocalized,
   getEthiopianMonthName,
@@ -54,6 +55,8 @@ interface MemberHomeClientProps {
     clock_style: ClockStyle;
     expiring_threshold_days: number;
     grace_days: number;
+    theme_preset: string;
+    primary_color: string;
   };
   member: {
     id: string;
@@ -188,6 +191,8 @@ export function MemberHomeClient({
             slug: gym.slug,
             opening_hours: gym.opening_hours,
             support_phone: gym.support_phone,
+            theme_preset: gym.theme_preset,
+            primary_color: gym.primary_color,
           },
           member: {
             id: member.id,
@@ -373,6 +378,15 @@ export function MemberHomeClient({
     }
   }
 
+  const themePalette = useMemo(
+    () => buildGymThemePalette(gym.primary_color),
+    [gym.primary_color],
+  );
+  const themeStyle = useMemo(
+    () => buildGymThemeStyle(gym.primary_color),
+    [gym.primary_color],
+  );
+
   function handleSaveQrToPhotos() {
     const sourceCanvas = qrWrapRef.current?.querySelector("canvas");
     if (!sourceCanvas) return;
@@ -386,10 +400,10 @@ export function MemberHomeClient({
     ctx.fillStyle = "#ffffff";
     ctx.fillRect(0, 0, out.width, out.height);
 
-    ctx.fillStyle = "#006a63";
+    ctx.fillStyle = themePalette.primary;
     ctx.fillRect(0, 0, out.width, 128);
 
-    ctx.fillStyle = "#ffffff";
+    ctx.fillStyle = themePalette.onPrimary;
     ctx.font = "bold 34px Inter, system-ui, sans-serif";
     ctx.textAlign = "center";
     ctx.fillText(gym.name, out.width / 2, 76);
@@ -400,7 +414,7 @@ export function MemberHomeClient({
     ctx.font = "bold 36px Inter, system-ui, sans-serif";
     ctx.fillText(member.full_name, out.width / 2, 665);
 
-    ctx.fillStyle = "#006a63";
+    ctx.fillStyle = themePalette.primary;
     ctx.font = "bold 42px monospace";
     ctx.fillText(member.member_code, out.width / 2, 730);
 
@@ -531,7 +545,10 @@ export function MemberHomeClient({
   }
 
   return (
-    <main className="min-h-screen bg-[#f4fbf8] px-4 py-6 pb-28">
+    <main
+      style={themeStyle}
+      className="min-h-screen bg-[var(--gym-bg)] px-4 py-6 pb-28"
+    >
       <div className="w-full max-w-md mx-auto flex flex-col gap-5">
         {/* Top Gym Header */}
         <header className="bg-white rounded-2xl border border-[#e3eae7] shadow-[0_1px_4px_rgba(15,23,42,0.05)] p-4 flex items-center justify-between gap-3">
@@ -540,10 +557,10 @@ export function MemberHomeClient({
               <img
                 src={gym.logo_url}
                 alt={gym.name}
-                className="w-11 h-11 rounded-xl object-cover bg-[#eff5f3] shrink-0"
+                className="w-11 h-11 rounded-xl object-cover bg-[var(--gym-tint)] shrink-0"
               />
             ) : (
-              <div className="w-11 h-11 rounded-xl bg-[#006a63] text-white flex items-center justify-center shrink-0">
+              <div className="w-11 h-11 rounded-xl bg-[var(--gym-primary)] text-[var(--gym-on-primary)] flex items-center justify-center shrink-0">
                 <span className="material-symbols-outlined text-[22px]">
                   fitness_center
                 </span>
@@ -565,7 +582,7 @@ export function MemberHomeClient({
             {totalGyms > 1 ? (
               <Link
                 href="/m"
-                className="min-h-[40px] px-3 rounded-xl bg-[#eff5f3] hover:bg-[#e3eae7] text-[#006a63] text-[12px] font-bold inline-flex items-center gap-1"
+                className="min-h-[40px] px-3 rounded-xl bg-[var(--gym-tint)] hover:opacity-90 text-[var(--gym-primary)] text-[12px] font-bold inline-flex items-center gap-1"
               >
                 <span className="material-symbols-outlined text-[16px]">
                   swap_horiz
@@ -576,7 +593,7 @@ export function MemberHomeClient({
             <button
               type="button"
               onClick={() => handleLocaleChange(locale === "en" ? "am" : "en")}
-              className="min-h-[40px] px-2.5 rounded-xl bg-[#eff5f3] hover:bg-[#e3eae7] text-[#161d1c] text-[12px] font-bold"
+              className="min-h-[40px] px-2.5 rounded-xl bg-[var(--gym-tint)] hover:opacity-90 text-[#161d1c] text-[12px] font-bold"
               title="Switch language"
             >
               {locale === "en" ? "አማ" : "EN"}
@@ -602,10 +619,10 @@ export function MemberHomeClient({
             {!isStandalone &&
             !installDismissed &&
             (deferredPrompt || isIosSafari) ? (
-              <section className="bg-[#eff5f3] rounded-2xl border border-[#bbcac7] p-4 flex flex-col gap-3">
+              <section className="bg-[var(--gym-tint)] rounded-2xl border border-[var(--gym-border)] p-4 flex flex-col gap-3">
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-start gap-2.5">
-                    <div className="w-9 h-9 rounded-xl bg-[#006a63] text-white flex items-center justify-center shrink-0">
+                    <div className="w-9 h-9 rounded-xl bg-[var(--gym-primary)] text-[var(--gym-on-primary)] flex items-center justify-center shrink-0">
                       <span className="material-symbols-outlined text-[20px]">
                         install_mobile
                       </span>
@@ -625,7 +642,7 @@ export function MemberHomeClient({
                     type="button"
                     onClick={handleDismissInstallBanner}
                     aria-label={t.dismiss}
-                    className="w-8 h-8 rounded-lg hover:bg-[#e3eae7] text-[#3c4947] flex items-center justify-center shrink-0"
+                    className="w-8 h-8 rounded-lg hover:bg-black/5 text-[#3c4947] flex items-center justify-center shrink-0"
                   >
                     <span className="material-symbols-outlined text-[18px]">
                       close
@@ -638,14 +655,14 @@ export function MemberHomeClient({
                     <button
                       type="button"
                       onClick={() => void handleTriggerInstall()}
-                      className="min-h-[42px] px-4 rounded-xl bg-[#006a63] hover:bg-[#00504a] text-white text-[13px] font-bold flex-1"
+                      className="min-h-[42px] px-4 rounded-xl bg-[var(--gym-primary)] hover:bg-[var(--gym-primary-hover)] text-[var(--gym-on-primary)] text-[13px] font-bold flex-1"
                     >
                       {t.installBtn}
                     </button>
                     <button
                       type="button"
                       onClick={handleDismissInstallBanner}
-                      className="min-h-[42px] px-3 rounded-xl bg-white border border-[#bbcac7] text-[#3c4947] text-[13px] font-bold"
+                      className="min-h-[42px] px-3 rounded-xl bg-white border border-[var(--gym-border)] text-[#3c4947] text-[13px] font-bold"
                     >
                       {t.dismiss}
                     </button>
@@ -661,10 +678,10 @@ export function MemberHomeClient({
                     src={member.photo_url}
                     alt={member.full_name}
                     onError={() => setPhotoLoadFailed(true)}
-                    className="w-16 h-16 rounded-2xl object-cover border border-[#bbcac7] shrink-0 bg-[#eff5f3]"
+                    className="w-16 h-16 rounded-2xl object-cover border border-[var(--gym-border)] shrink-0 bg-[var(--gym-tint)]"
                   />
                 ) : (
-                  <div className="w-16 h-16 rounded-2xl bg-[#72f7ea] text-[#00201d] font-extrabold text-[20px] flex items-center justify-center shrink-0">
+                  <div className="w-16 h-16 rounded-2xl bg-[var(--gym-primary-fixed)] text-[var(--gym-on-primary-fixed)] font-extrabold text-[20px] flex items-center justify-center shrink-0">
                     {getInitials(member.full_name)}
                   </div>
                 )}
@@ -684,8 +701,8 @@ export function MemberHomeClient({
                 </div>
               </div>
 
-              <div className="border-t border-dashed border-[#bbcac7] pt-4 grid grid-cols-2 gap-3">
-                <div className="rounded-xl bg-[#eff5f3] p-3">
+              <div className="border-t border-dashed border-[var(--gym-border)] pt-4 grid grid-cols-2 gap-3">
+                <div className="rounded-xl bg-[var(--gym-tint)] p-3">
                   <p className="text-[11px] font-bold uppercase tracking-wider text-[#6c7a77]">
                     {t.currentPlan}
                   </p>
@@ -693,7 +710,7 @@ export function MemberHomeClient({
                     {liveMembership.plan_name ?? t.noActivePlan}
                   </p>
                 </div>
-                <div className="rounded-xl bg-[#eff5f3] p-3">
+                <div className="rounded-xl bg-[var(--gym-tint)] p-3">
                   <p className="text-[11px] font-bold uppercase tracking-wider text-[#6c7a77]">
                     {t.validUntil}
                   </p>
@@ -725,7 +742,7 @@ export function MemberHomeClient({
               <button
                 type="button"
                 onClick={() => setQrOpen(true)}
-                className="min-h-[52px] w-full rounded-2xl bg-[#09b4a8] hover:bg-[#006a63] text-white font-bold text-[16px] shadow-sm inline-flex items-center justify-center gap-2 transition-colors"
+                className="min-h-[52px] w-full rounded-2xl bg-[var(--gym-primary)] hover:bg-[var(--gym-primary-hover)] text-[var(--gym-on-primary)] font-bold text-[16px] shadow-sm inline-flex items-center justify-center gap-2 transition-colors"
               >
                 <span className="material-symbols-outlined text-[22px]">
                   qr_code_2
@@ -745,7 +762,7 @@ export function MemberHomeClient({
                     {t.visitsOf(streak.visitsThisWeek, streak.weeklyGoal)}
                   </p>
                 </div>
-                <div className="px-3 py-1.5 rounded-full bg-[#eff5f3] text-[#006a63] text-[12px] font-extrabold inline-flex items-center gap-1">
+                <div className="px-3 py-1.5 rounded-full bg-[var(--gym-tint)] text-[var(--gym-primary)] text-[12px] font-extrabold inline-flex items-center gap-1">
                   <span className="material-symbols-outlined text-[16px]">
                     local_fire_department
                   </span>
@@ -753,9 +770,9 @@ export function MemberHomeClient({
                 </div>
               </div>
 
-              <div className="h-3 rounded-full bg-[#e9efed] overflow-hidden">
+              <div className="h-3 rounded-full bg-[var(--gym-tint)] overflow-hidden">
                 <div
-                  className="h-full rounded-full bg-[#09b4a8] transition-all"
+                  className="h-full rounded-full bg-[var(--gym-primary)] transition-all"
                   style={{ width: `${progressPct}%` }}
                 />
               </div>
@@ -787,7 +804,7 @@ export function MemberHomeClient({
                 <p className="text-[11px] font-bold uppercase tracking-wider text-[#6c7a77]">
                   {t.thisMonth}
                 </p>
-                <p className="text-[28px] font-extrabold text-[#006a63] mt-1">
+                <p className="text-[28px] font-extrabold text-[var(--gym-primary)] mt-1">
                   {visitsThisEthMonth}
                 </p>
               </div>
@@ -803,17 +820,17 @@ export function MemberHomeClient({
                   <button
                     type="button"
                     onClick={handlePrevMonth}
-                    className="h-9 px-2.5 rounded-xl bg-[#eff5f3] hover:bg-[#e3eae7] text-[#161d1c] text-[12px] font-bold"
+                    className="h-9 px-2.5 rounded-xl bg-[var(--gym-tint)] hover:opacity-90 text-[#161d1c] text-[12px] font-bold"
                   >
                     ‹
                   </button>
-                  <span className="text-[13px] font-bold text-[#006a63] min-w-[110px] text-center">
+                  <span className="text-[13px] font-bold text-[var(--gym-primary)] min-w-[110px] text-center">
                     {getEthiopianMonthName(calMonth, locale)} {calYear}
                   </span>
                   <button
                     type="button"
                     onClick={handleNextMonth}
-                    className="h-9 px-2.5 rounded-xl bg-[#eff5f3] hover:bg-[#e3eae7] text-[#161d1c] text-[12px] font-bold"
+                    className="h-9 px-2.5 rounded-xl bg-[var(--gym-tint)] hover:opacity-90 text-[#161d1c] text-[12px] font-bold"
                   >
                     ›
                   </button>
@@ -854,11 +871,11 @@ export function MemberHomeClient({
                       key={dayNum}
                       className={`h-10 rounded-xl flex items-center justify-center text-[13px] font-bold ${
                         attended
-                          ? "bg-[#09b4a8] text-white shadow-xs"
+                          ? "bg-[var(--gym-primary)] text-[var(--gym-on-primary)] shadow-xs"
                           : deniedOnly
                             ? "bg-[#FEE2E2] text-[#DC2626] border border-[#FCA5A5]"
-                            : "bg-[#eff5f3] text-[#3c4947]"
-                      } ${isToday ? "ring-2 ring-[#006a63] ring-offset-1" : ""}`}
+                            : "bg-[var(--gym-tint)] text-[#3c4947]"
+                      } ${isToday ? "ring-2 ring-[var(--gym-primary)] ring-offset-1" : ""}`}
                     >
                       {dayNum}
                     </div>
@@ -868,7 +885,7 @@ export function MemberHomeClient({
 
               <div className="flex items-center gap-4 pt-1 text-[11px] font-semibold text-[#6c7a77]">
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="w-2.5 h-2.5 rounded-full bg-[#09b4a8]" />
+                  <span className="w-2.5 h-2.5 rounded-full bg-[var(--gym-primary)]" />
                   {t.calendarLegendVisited}
                 </span>
                 <span className="inline-flex items-center gap-1.5">
@@ -960,10 +977,10 @@ export function MemberHomeClient({
                     src={member.photo_url}
                     alt={member.full_name}
                     onError={() => setPhotoLoadFailed(true)}
-                    className="w-16 h-16 rounded-2xl object-cover border border-[#bbcac7] bg-[#eff5f3]"
+                    className="w-16 h-16 rounded-2xl object-cover border border-[var(--gym-border)] bg-[var(--gym-tint)]"
                   />
                 ) : (
-                  <div className="w-16 h-16 rounded-2xl bg-[#72f7ea] text-[#00201d] font-extrabold text-[20px] flex items-center justify-center">
+                  <div className="w-16 h-16 rounded-2xl bg-[var(--gym-primary-fixed)] text-[var(--gym-on-primary-fixed)] font-extrabold text-[20px] flex items-center justify-center">
                     {getInitials(member.full_name)}
                   </div>
                 )}
@@ -1012,7 +1029,7 @@ export function MemberHomeClient({
                   type="button"
                   onClick={() => selfieInputRef.current?.click()}
                   disabled={photoBusy}
-                  className="min-h-[48px] px-3 rounded-xl bg-[#006a63] text-white text-[13px] font-bold disabled:opacity-50"
+                  className="min-h-[48px] px-3 rounded-xl bg-[var(--gym-primary)] hover:bg-[var(--gym-primary-hover)] text-[var(--gym-on-primary)] text-[13px] font-bold disabled:opacity-50"
                 >
                   {photoBusy ? t.savingPhoto : t.retakeSelfie}
                 </button>
@@ -1020,7 +1037,7 @@ export function MemberHomeClient({
                   type="button"
                   onClick={() => uploadInputRef.current?.click()}
                   disabled={photoBusy}
-                  className="min-h-[48px] px-3 rounded-xl border border-[#bbcac7] bg-white text-[#161d1c] text-[13px] font-bold disabled:opacity-50"
+                  className="min-h-[48px] px-3 rounded-xl border border-[var(--gym-border)] bg-white text-[#161d1c] text-[13px] font-bold disabled:opacity-50"
                 >
                   {t.uploadPhoto}
                 </button>
@@ -1044,8 +1061,8 @@ export function MemberHomeClient({
                     onClick={() => setGoalDraft(n)}
                     className={`h-11 rounded-xl font-extrabold text-[14px] transition-colors ${
                       goalDraft === n
-                        ? "bg-[#09b4a8] text-white"
-                        : "bg-[#eff5f3] text-[#161d1c]"
+                        ? "bg-[var(--gym-primary)] text-[var(--gym-on-primary)]"
+                        : "bg-[var(--gym-tint)] text-[#161d1c]"
                     }`}
                   >
                     {n}
@@ -1068,7 +1085,7 @@ export function MemberHomeClient({
                 type="button"
                 onClick={() => void handleSaveWeeklyGoal()}
                 disabled={goalSaving || goalDraft === member.weekly_goal}
-                className="min-h-[48px] rounded-xl bg-[#006a63] text-white font-bold text-[14px] disabled:opacity-50"
+                className="min-h-[48px] rounded-xl bg-[var(--gym-primary)] hover:bg-[var(--gym-primary-hover)] text-[var(--gym-on-primary)] font-bold text-[14px] disabled:opacity-50"
               >
                 {goalSaving ? t.saving : t.saveGoal}
               </button>
@@ -1079,13 +1096,13 @@ export function MemberHomeClient({
               <span className="text-[15px] font-bold text-[#161d1c]">
                 {t.languageLabel}
               </span>
-              <div className="inline-flex rounded-xl bg-[#eff5f3] p-1 gap-1">
+              <div className="inline-flex rounded-xl bg-[var(--gym-tint)] p-1 gap-1">
                 <button
                   type="button"
                   onClick={() => handleLocaleChange("en")}
                   className={`h-9 px-3 rounded-lg text-[13px] font-bold ${
                     locale === "en"
-                      ? "bg-[#006a63] text-white"
+                      ? "bg-[var(--gym-primary)] text-[var(--gym-on-primary)]"
                       : "text-[#3c4947]"
                   }`}
                 >
@@ -1096,7 +1113,7 @@ export function MemberHomeClient({
                   onClick={() => handleLocaleChange("am")}
                   className={`h-9 px-3 rounded-lg text-[13px] font-bold ${
                     locale === "am"
-                      ? "bg-[#006a63] text-white"
+                      ? "bg-[var(--gym-primary)] text-[var(--gym-on-primary)]"
                       : "text-[#3c4947]"
                   }`}
                 >
@@ -1109,7 +1126,7 @@ export function MemberHomeClient({
             {!isStandalone && (deferredPrompt || isIosSafari) ? (
               <section className="bg-white rounded-2xl border border-[#e3eae7] p-5 flex flex-col gap-3">
                 <div className="flex items-center gap-2.5">
-                  <span className="material-symbols-outlined text-[22px] text-[#006a63]">
+                  <span className="material-symbols-outlined text-[22px] text-[var(--gym-primary)]">
                     install_mobile
                   </span>
                   <h2 className="text-[16px] font-extrabold text-[#161d1c]">
@@ -1122,7 +1139,7 @@ export function MemberHomeClient({
                 <button
                   type="button"
                   onClick={() => void handleTriggerInstall()}
-                  className="min-h-[48px] rounded-xl bg-[#006a63] hover:bg-[#00504a] text-white font-bold text-[14px] inline-flex items-center justify-center gap-2"
+                  className="min-h-[48px] rounded-xl bg-[var(--gym-primary)] hover:bg-[var(--gym-primary-hover)] text-[var(--gym-on-primary)] font-bold text-[14px] inline-flex items-center justify-center gap-2"
                 >
                   <span className="material-symbols-outlined text-[18px]">
                     download
@@ -1130,7 +1147,7 @@ export function MemberHomeClient({
                   <span>{t.installBtn}</span>
                 </button>
                 {showIosGuide ? (
-                  <p className="text-[12px] font-semibold text-[#006a63] bg-[#eff5f3] rounded-xl px-3 py-2.5">
+                  <p className="text-[12px] font-semibold text-[var(--gym-primary)] bg-[var(--gym-tint)] rounded-xl px-3 py-2.5">
                     {t.iosInstallHint}
                   </p>
                 ) : null}
@@ -1162,13 +1179,13 @@ export function MemberHomeClient({
               <div className="flex items-center gap-4 pt-1 text-[13px]">
                 <Link
                   href="/privacy"
-                  className="text-[#006a63] font-semibold underline"
+                  className="text-[var(--gym-primary)] font-semibold underline"
                 >
                   {t.privacyPolicy}
                 </Link>
                 <Link
                   href="/terms"
-                  className="text-[#006a63] font-semibold underline"
+                  className="text-[var(--gym-primary)] font-semibold underline"
                 >
                   {t.terms}
                 </Link>
@@ -1224,7 +1241,7 @@ export function MemberHomeClient({
                 onClick={() => setActiveTab(item.key)}
                 className={`min-h-[48px] rounded-xl flex flex-col items-center justify-center gap-0.5 transition-colors ${
                   active
-                    ? "bg-[#eff5f3] text-[#006a63]"
+                    ? "bg-[var(--gym-tint)] text-[var(--gym-primary)]"
                     : "text-[#6c7a77] hover:text-[#161d1c]"
                 }`}
               >
@@ -1248,13 +1265,13 @@ export function MemberHomeClient({
         >
           <div className="w-full max-w-sm bg-white rounded-3xl p-6 flex flex-col items-center gap-4 shadow-2xl">
             <div className="w-full flex items-center justify-between">
-              <span className="text-[12px] font-bold uppercase tracking-wider text-[#006a63]">
+              <span className="text-[12px] font-bold uppercase tracking-wider text-[var(--gym-primary)]">
                 {gym.name}
               </span>
               <button
                 type="button"
                 onClick={() => setQrOpen(false)}
-                className="w-10 h-10 rounded-full bg-[#eff5f3] hover:bg-[#e3eae7] flex items-center justify-center text-[#161d1c]"
+                className="w-10 h-10 rounded-full bg-[var(--gym-tint)] hover:opacity-90 flex items-center justify-center text-[#161d1c]"
                 aria-label="Close QR code"
               >
                 <span className="material-symbols-outlined text-[20px]">
@@ -1265,7 +1282,7 @@ export function MemberHomeClient({
 
             <div
               ref={qrWrapRef}
-              className="p-5 rounded-3xl bg-[#f4fbf8] border border-[#bbcac7]"
+              className="p-5 rounded-3xl bg-[var(--gym-bg)] border border-[var(--gym-border)]"
             >
               <div className="p-4 rounded-2xl bg-white">
                 <QRCodeCanvas
@@ -1282,7 +1299,7 @@ export function MemberHomeClient({
               <p className="text-[20px] font-extrabold text-[#161d1c]">
                 {member.full_name}
               </p>
-              <p className="text-[18px] font-mono font-extrabold text-[#006a63] tracking-wider">
+              <p className="text-[18px] font-mono font-extrabold text-[var(--gym-primary)] tracking-wider">
                 {member.member_code}
               </p>
             </div>
@@ -1290,7 +1307,7 @@ export function MemberHomeClient({
             <button
               type="button"
               onClick={handleSaveQrToPhotos}
-              className="min-h-[48px] w-full rounded-2xl bg-[#006a63] hover:bg-[#00504a] text-white font-bold text-[15px] inline-flex items-center justify-center gap-2 transition-colors"
+              className="min-h-[48px] w-full rounded-2xl bg-[var(--gym-primary)] hover:bg-[var(--gym-primary-hover)] text-[var(--gym-on-primary)] font-bold text-[15px] inline-flex items-center justify-center gap-2 transition-colors"
             >
               <span className="material-symbols-outlined text-[20px]">
                 download

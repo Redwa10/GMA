@@ -3,12 +3,14 @@
 import { useRef, useState, type ChangeEvent } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
+import { buildGymThemeStyle } from "@/lib/gym-theme";
 import { MemberSignOutButton } from "@/components/MemberSignOutButton";
 
 interface MemberPhotoOnboardingClientProps {
   gymId: string;
   gymName: string;
   gymLogoUrl: string | null;
+  gymPrimaryColor?: string | null;
   memberId: string;
   memberName: string;
   memberCode: string;
@@ -62,6 +64,7 @@ export function MemberPhotoOnboardingClient({
   gymId,
   gymName,
   gymLogoUrl,
+  gymPrimaryColor,
   memberId,
   memberName,
   memberCode,
@@ -151,7 +154,10 @@ export function MemberPhotoOnboardingClient({
   }
 
   return (
-    <main className="min-h-screen bg-[#f4fbf8] flex flex-col justify-center px-4 py-8">
+    <main
+      style={buildGymThemeStyle(gymPrimaryColor)}
+      className="min-h-screen bg-[var(--gym-bg)] flex flex-col justify-center px-4 py-8"
+    >
       <div className="w-full max-w-md mx-auto bg-white rounded-2xl shadow-[0_1px_6px_rgba(15,23,42,0.08)] border border-[#e3eae7] p-6 flex flex-col gap-5">
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
@@ -159,17 +165,17 @@ export function MemberPhotoOnboardingClient({
               <img
                 src={gymLogoUrl}
                 alt={gymName}
-                className="w-10 h-10 rounded-xl object-cover bg-[#eff5f3] shrink-0"
+                className="w-10 h-10 rounded-xl object-cover bg-[var(--gym-tint)] shrink-0"
               />
             ) : (
-              <div className="w-10 h-10 rounded-xl bg-[#006a63] text-white flex items-center justify-center shrink-0">
+              <div className="w-10 h-10 rounded-xl bg-[var(--gym-primary)] text-[var(--gym-on-primary)] flex items-center justify-center shrink-0">
                 <span className="material-symbols-outlined text-[20px]">
                   fitness_center
                 </span>
               </div>
             )}
             <div className="min-w-0">
-              <p className="text-[11px] font-bold uppercase tracking-wider text-[#006a63]">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--gym-primary)]">
                 Required Step
               </p>
               <h1 className="text-[20px] font-extrabold text-[#161d1c] truncate">
@@ -192,10 +198,10 @@ export function MemberPhotoOnboardingClient({
             <img
               src={previewUrl}
               alt="Profile photo preview"
-              className="w-40 h-40 rounded-2xl object-cover border-2 border-[#09b4a8] shadow-sm"
+              className="w-40 h-40 rounded-2xl object-cover border-2 border-[var(--gym-primary)] shadow-sm"
             />
           ) : (
-            <div className="w-40 h-40 rounded-2xl bg-[#eff5f3] border-2 border-dashed border-[#bbcac7] flex flex-col items-center justify-center text-[#6c7a77] gap-1">
+            <div className="w-40 h-40 rounded-2xl bg-[var(--gym-tint)] border-2 border-dashed border-[var(--gym-border)] flex flex-col items-center justify-center text-[#6c7a77] gap-1">
               <span className="material-symbols-outlined text-[40px]">
                 photo_camera
               </span>
@@ -233,7 +239,7 @@ export function MemberPhotoOnboardingClient({
               type="button"
               onClick={() => void handleSavePhoto()}
               disabled={uploading}
-              className="min-h-[52px] px-5 rounded-2xl bg-[#006a63] hover:bg-[#00504a] text-white font-bold text-[15px] transition-colors disabled:opacity-50"
+              className="min-h-[52px] px-5 rounded-2xl bg-[var(--gym-primary)] hover:bg-[var(--gym-primary-hover)] text-[var(--gym-on-primary)] font-bold text-[15px] transition-colors disabled:opacity-50"
             >
               {uploading ? "Saving photo..." : "Save Photo & Unlock Pass"}
             </button>
@@ -245,8 +251,8 @@ export function MemberPhotoOnboardingClient({
             disabled={processing || uploading}
             className={`min-h-[52px] px-5 rounded-2xl font-bold text-[15px] inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-50 ${
               blob
-                ? "bg-[#eff5f3] hover:bg-[#e3eae7] text-[#161d1c]"
-                : "bg-[#09b4a8] hover:bg-[#006a63] text-white"
+                ? "bg-[var(--gym-tint)] hover:opacity-90 text-[#161d1c]"
+                : "bg-[var(--gym-primary)] hover:bg-[var(--gym-primary-hover)] text-[var(--gym-on-primary)]"
             }`}
           >
             <span className="material-symbols-outlined text-[20px]">
@@ -265,7 +271,7 @@ export function MemberPhotoOnboardingClient({
             type="button"
             onClick={() => uploadInputRef.current?.click()}
             disabled={processing || uploading}
-            className="min-h-[48px] px-5 rounded-2xl border border-[#bbcac7] bg-white hover:bg-[#eff5f3] text-[#161d1c] font-semibold text-[14px] inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
+            className="min-h-[48px] px-5 rounded-2xl border border-[var(--gym-border)] bg-white hover:bg-[var(--gym-tint)] text-[#161d1c] font-semibold text-[14px] inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
           >
             <span className="material-symbols-outlined text-[18px]">
               upload

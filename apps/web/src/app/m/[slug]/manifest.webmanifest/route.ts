@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { extractGymSubdomain } from "@/lib/site-url";
+import { buildGymThemePalette } from "@/lib/gym-theme";
 
 export const dynamic = "force-dynamic";
 
@@ -9,6 +10,8 @@ interface PublicGymRow {
   name: string;
   slug: string;
   logo_url: string | null;
+  theme_preset?: string | null;
+  primary_color?: string | null;
   updated_at: string | null;
 }
 
@@ -78,6 +81,8 @@ export async function GET(
         },
       ];
 
+  const themePalette = buildGymThemePalette(gym?.primary_color);
+
   const manifest = {
     name: appName,
     short_name: shortName,
@@ -85,8 +90,8 @@ export async function GET(
     start_url: startUrl,
     scope,
     display: "standalone",
-    background_color: "#f4fbf8",
-    theme_color: "#006a63",
+    background_color: themePalette.bg,
+    theme_color: themePalette.primary,
     icons,
   };
 
