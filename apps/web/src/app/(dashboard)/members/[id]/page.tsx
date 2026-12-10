@@ -184,7 +184,6 @@ export default async function MemberProfilePage({
     effectiveEndDate,
     today: todayIso,
     expiringThresholdDays: gym.expiring_threshold_days,
-    graceDays: gym.grace_days,
   });
 
   const latestValid = memberships.find((ms) => ms.status === "valid");

@@ -151,30 +151,32 @@ export function BillingReportClient({
     : preview.live_amount_birr;
 
   const revenueStats = useMemo(() => {
-    let total = 0;
-    let mobileMoney = 0;
-    let bankTransfer = 0;
-    let cash = 0;
+    // Accumulate in integer cents to prevent IEEE-754 floating-point drift
+    let totalCents = 0;
+    let mobileMoneyCents = 0;
+    let bankTransferCents = 0;
+    let cashCents = 0;
     let mobileCount = 0;
     let bankCount = 0;
     let cashCount = 0;
-    const byPlan = new Map<string, { amount: number; count: number }>();
+    const byPlan = new Map<string, { cents: number; count: number }>();
 
     for (const p of payments) {
-      total += p.amount_birr;
+      const cents = Math.round(p.amount_birr * 100);
+      totalCents += cents;
       if (p.payment_method === "mobile_money") {
-        mobileMoney += p.amount_birr;
+        mobileMoneyCents += cents;
         mobileCount += 1;
       } else if (p.payment_method === "bank_transfer") {
-        bankTransfer += p.amount_birr;
+        bankTransferCents += cents;
         bankCount += 1;
       } else {
-        cash += p.amount_birr;
+        cashCents += cents;
         cashCount += 1;
       }
 
-      const existing = byPlan.get(p.plan_name) ?? { amount: 0, count: 0 };
-      existing.amount += p.amount_birr;
+      const existing = byPlan.get(p.plan_name) ?? { cents: 0, count: 0 };
+      existing.cents += cents;
       existing.count += 1;
       byPlan.set(p.plan_name, existing);
     }
@@ -182,26 +184,27 @@ export function BillingReportClient({
     const planBreakdown = Array.from(byPlan.entries())
       .map(([name, info]) => ({
         name,
-        amount: info.amount,
+        amount: info.cents / 100,
         count: info.count,
-        sharePct: total > 0 ? Math.round((info.amount / total) * 1000) / 10 : 0,
+        sharePct:
+          totalCents > 0 ? Math.round((info.cents / totalCents) * 1000) / 10 : 0,
       }))
       .sort((a, b) => b.amount - a.amount);
 
-    const share = (v: number) =>
-      total > 0 ? Math.round((v / total) * 100) : 0;
+    const share = (cents: number) =>
+      totalCents > 0 ? Math.round((cents / totalCents) * 100) : 0;
 
     return {
-      total,
-      mobileMoney,
-      bankTransfer,
-      cash,
+      total: totalCents / 100,
+      mobileMoney: mobileMoneyCents / 100,
+      bankTransfer: bankTransferCents / 100,
+      cash: cashCents / 100,
       mobileCount,
       bankCount,
       cashCount,
-      mobileShare: share(mobileMoney),
-      bankShare: share(bankTransfer),
-      cashShare: share(cash),
+      mobileShare: share(mobileMoneyCents),
+      bankShare: share(bankTransferCents),
+      cashShare: share(cashCents),
       planBreakdown,
     };
   }, [payments]);
@@ -561,8 +564,7 @@ export function BillingReportClient({
             </div>
             <p className="text-[13px] text-on-surface-variant">
               Distinct members with at least one valid membership day
-              overlapping {periodLabel} (grace days excluded; includes
-              anonymized members).
+              overlapping {periodLabel} (includes anonymized members).
             </p>
           </div>
 

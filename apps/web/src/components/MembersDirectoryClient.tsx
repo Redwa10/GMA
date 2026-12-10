@@ -34,7 +34,6 @@ interface MembersDirectoryClientProps {
   gymName: string;
   timezone: string;
   clockStyle: "standard" | "ethiopian";
-  graceDays: number;
   expiringThresholdDays: number;
   isOwner?: boolean;
   members: DirectoryMemberRow[];
@@ -70,14 +69,6 @@ function StatusBadge({
       </span>
     );
   }
-  if (status === "grace") {
-    return (
-      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#ffedd5] text-[#c2410c] text-[11px] uppercase tracking-wider font-bold">
-        <span className="w-2 h-2 rounded-full bg-[#ea580c]" />
-        Grace ({Math.abs(daysLeft ?? 0)}d past)
-      </span>
-    );
-  }
   return (
     <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-error-container text-on-error-container text-[11px] uppercase tracking-wider font-bold">
       <span className="w-2 h-2 rounded-full bg-error" />
@@ -90,7 +81,6 @@ export function MembersDirectoryClient({
   gymName,
   timezone,
   clockStyle,
-  graceDays,
   expiringThresholdDays,
   isOwner = false,
   members,
@@ -117,15 +107,13 @@ export function MembersDirectoryClient({
   const counts = useMemo(() => {
     let active = 0;
     let expiring = 0;
-    let grace = 0;
     let expired = 0;
     for (const m of members) {
       if (m.status === "active") active++;
       else if (m.status === "expiring") expiring++;
-      else if (m.status === "grace") grace++;
       else expired++;
     }
-    return { active, expiring, grace, expired };
+    return { active, expiring, expired };
   }, [members]);
 
   const filteredMembers = useMemo(() => {
@@ -215,11 +203,7 @@ export function MembersDirectoryClient({
         </div>
 
         {/* Live Metric Strip */}
-        <div
-          className={`grid grid-cols-2 ${
-            graceDays > 0 ? "md:grid-cols-4" : "md:grid-cols-3"
-          } gap-4`}
-        >
+        <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
           <div className="bg-surface-container-low rounded-xl p-4 flex items-center justify-between">
             <div>
               <span className="text-[11px] text-on-surface-variant uppercase tracking-wider font-bold">
@@ -254,24 +238,6 @@ export function MembersDirectoryClient({
               </span>
             </div>
           </div>
-
-          {graceDays > 0 && (
-            <div className="bg-surface-container-low rounded-xl p-4 flex items-center justify-between">
-              <div>
-                <span className="text-[11px] text-[#c2410c] uppercase tracking-wider font-bold">
-                  In Grace ({graceDays}d)
-                </span>
-                <p className="text-[20px] font-extrabold text-on-surface">
-                  {counts.grace}
-                </p>
-              </div>
-              <div className="w-10 h-10 rounded-lg bg-[#ffedd5] text-[#c2410c] flex items-center justify-center">
-                <span className="material-symbols-outlined text-[20px]">
-                  schedule
-                </span>
-              </div>
-            </div>
-          )}
 
           <div className="bg-surface-container-low rounded-xl p-4 flex items-center justify-between">
             <div>
@@ -410,27 +376,6 @@ export function MembersDirectoryClient({
               {counts.expiring}
             </span>
           </button>
-
-          {graceDays > 0 && (
-            <button
-              type="button"
-              onClick={() => {
-                setStatusFilter("grace");
-                setPage(1);
-              }}
-              className={`px-4 py-2 rounded-lg text-[13px] font-semibold flex items-center gap-2 whitespace-nowrap cursor-pointer transition-all ${
-                statusFilter === "grace"
-                  ? "bg-primary-container text-on-primary shadow-sm"
-                  : "bg-surface-container-low hover:bg-surface-container text-on-surface-variant"
-              }`}
-            >
-              <span className="w-2 h-2 rounded-full bg-[#ea580c]" />
-              <span>Grace</span>
-              <span className="px-2 py-0.5 rounded-full bg-[#ffedd5] text-[#c2410c] text-[11px] font-bold">
-                {counts.grace}
-              </span>
-            </button>
-          )}
 
           <button
             type="button"

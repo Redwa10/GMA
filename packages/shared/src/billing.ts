@@ -56,7 +56,6 @@ export function billingPeriodRange(ethYear: number, ethMonth: number): BillingPe
 
 /**
  * Whether a membership row has at least one valid day overlapping [periodStart, periodEnd].
- * Grace days do not count.
  */
 export function doesMembershipOverlapPeriod(
   membership: Omit<BillingMembershipSpan, "memberId">,
@@ -100,6 +99,6 @@ export function calculateBillingSummary(params: {
   return {
     memberCount,
     rateBirr,
-    amountBirr: memberCount * rateBirr,
+    amountBirr: Math.round(memberCount * rateBirr * 100) / 100,
   };
 }

@@ -127,14 +127,6 @@ function StatusPill({
       </span>
     );
   }
-  if (status === "grace") {
-    return (
-      <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#ffedd5] text-[#c2410c] text-[11px] font-bold uppercase tracking-wider">
-        <span className="w-2 h-2 rounded-full bg-[#ea580c]" />
-        Grace ({Math.abs(daysLeft ?? 0)}d past)
-      </span>
-    );
-  }
   return (
     <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-error-container text-on-error-container text-[11px] font-bold uppercase tracking-wider">
       <span className="w-2 h-2 rounded-full bg-error" />

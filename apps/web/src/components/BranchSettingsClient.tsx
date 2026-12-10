@@ -136,7 +136,6 @@ export function BranchSettingsClient({ gym }: BranchSettingsClientProps) {
         p_opening_hours: openingHours.trim() || null,
         p_support_phone: trimmedPhone || null,
         p_expiring_threshold_days: parsedExpiring,
-        p_grace_days: 0,
         p_duplicate_scan_window_mins: parsedDuplicate,
         p_theme_preset: themePreset,
         p_primary_color: normalizedHex,

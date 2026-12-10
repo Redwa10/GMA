@@ -16,12 +16,11 @@ You are building GymPass, a multi-tenant gym check-in and membership-tracking Sa
    - `end_date = start_date + duration_days - 1` (inclusive).
    - A membership is valid when `memberships.status = 'valid'`.
    - `effective_end_date` = latest `end_date` among the member's valid memberships. `days_left = effective_end_date - today`.
-   - Status (`gyms.expiring_threshold_days` default 3, `gyms.grace_days` default 0):
+   - Status (`gyms.expiring_threshold_days` default 3; zero grace buffer):
      - `active`: `days_left > threshold`
      - `expiring`: `0 <= days_left <= threshold` (0 is shown as "Last day")
-     - `grace`: `grace_days > 0` and `-grace_days <= days_left <= -1` (entry allowed, shown orange)
-     - `expired`: no valid membership, or `days_left < -grace_days`
-   - Renewal: if `effective_end_date >= today` then `new_start = effective_end_date + 1`, otherwise `new_start = today`. Grace never changes renewal dates.
+     - `expired`: no valid membership, or `days_left < 0` (`today > effective_end_date`)
+   - Renewal: if `effective_end_date >= today` then `new_start = effective_end_date + 1`, otherwise `new_start = today`.
    - Duplicate scan window: `gyms.duplicate_scan_window_mins` default 60. A rescan inside the window shows an informational "Already checked in at HH:MM" and creates no row.
 7. **Billing.** Periods are Ethiopian months 1 to 12, with month 12 (Nehase) extended through Pagume (ASSUMPTION, constant in shared). Count DISTINCT members (including anonymized ones) with at least one valid membership day overlapping the period. Grace days do not count, and check-in frequency is irrelevant. Amount = count x `gyms.billing_rate_birr` (default 100). Finalizing a period writes an immutable snapshot to `billing_periods`. Invoicing and payment happen outside the app, and the report has no Pay button.
 8. **Out of scope.** Class scheduling and booking, workout libraries, nutrition, gamification, retail, turnstile integration, chat, in-app payments. The `section` field exists but has no UI in v1.

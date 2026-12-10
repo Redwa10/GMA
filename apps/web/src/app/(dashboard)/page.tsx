@@ -113,7 +113,6 @@ export default async function DashboardHomePage() {
       effectiveEndDate,
       today: todayIso,
       expiringThresholdDays: gym.expiring_threshold_days,
-      graceDays: 0,
     });
 
     if (statusRes.status === "active") activeCount++;
@@ -159,24 +158,26 @@ export default async function DashboardHomePage() {
     }
   }
 
-  const todayPayments: TodayPaymentBreakdown = {
-    mobile_money: 0,
-    bank_transfer: 0,
-    cash: 0,
-    total: 0,
-  };
+  let mobileCents = 0;
+  let bankCents = 0;
+  let cashCents = 0;
 
   for (const p of paymentRows ?? []) {
     if (todayInGymTz(timezone, new Date(p.recorded_at)) !== todayIso) {
       continue;
     }
-    const amt = Number(p.amount_birr);
-    if (p.payment_method === "mobile_money") todayPayments.mobile_money += amt;
-    else if (p.payment_method === "bank_transfer")
-      todayPayments.bank_transfer += amt;
-    else todayPayments.cash += amt;
-    todayPayments.total += amt;
+    const cents = Math.round(Number(p.amount_birr) * 100);
+    if (p.payment_method === "mobile_money") mobileCents += cents;
+    else if (p.payment_method === "bank_transfer") bankCents += cents;
+    else cashCents += cents;
   }
+
+  const todayPayments: TodayPaymentBreakdown = {
+    mobile_money: mobileCents / 100,
+    bank_transfer: bankCents / 100,
+    cash: cashCents / 100,
+    total: (mobileCents + bankCents + cashCents) / 100,
+  };
 
   return (
     <LiveOverviewClient

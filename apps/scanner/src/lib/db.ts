@@ -27,7 +27,6 @@ export interface CachedGymSettings {
   timezone: string;
   clock_style: "standard" | "ethiopian";
   expiring_threshold_days: number;
-  grace_days: number;
   duplicate_scan_window_mins: number;
 }
 

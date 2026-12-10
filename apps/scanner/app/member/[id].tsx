@@ -285,13 +285,12 @@ export default function MemberQuickViewScreen() {
     effectiveEndDate: member.effective_end_date,
     today: todayIso,
     expiringThresholdDays: gymSettings?.expiring_threshold_days,
-    graceDays: gymSettings?.grace_days,
   });
 
   const badge =
     st.status === "active"
       ? { bg: "#dcfce7", text: "#15803d", label: `Active · ${st.daysLeft}d left` }
-      : st.status === "expiring" || st.status === "grace"
+      : st.status === "expiring"
         ? {
             bg: "#fef3c7",
             text: "#b45309",

@@ -135,7 +135,6 @@ export async function evaluateCachedMember(
     effectiveEndDate: member.effective_end_date,
     today,
     expiringThresholdDays: resolvedGym.expiring_threshold_days,
-    graceDays: resolvedGym.grace_days,
   });
 
   const recentScanIso = await getLocalRecentScanAt(db, member.member_code);
@@ -158,7 +157,7 @@ export async function evaluateCachedMember(
   if (statusResult.status === "active") {
     return { kind: "green", member, statusResult, gym: resolvedGym };
   }
-  if (statusResult.status === "expiring" || statusResult.status === "grace") {
+  if (statusResult.status === "expiring") {
     return { kind: "orange", member, statusResult, gym: resolvedGym };
   }
   return { kind: "red", member, statusResult, gym: resolvedGym };

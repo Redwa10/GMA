@@ -112,7 +112,6 @@ describe("F14 offline queue sync & version gate", () => {
       effectiveEndDate: "2026-12-06",
       today: "2026-12-07",
       expiringThresholdDays: 3,
-      graceDays: 0,
     });
     expect(expiredEval.status).toBe("expired");
     expect(expiredEval.entryAllowed).toBe(false);

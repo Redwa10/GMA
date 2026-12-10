@@ -81,7 +81,6 @@ export default async function ExpiringPage() {
       effectiveEndDate,
       today: todayIso,
       expiringThresholdDays: gym.expiring_threshold_days,
-      graceDays: 0,
     });
 
     if (

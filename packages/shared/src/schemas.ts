@@ -24,6 +24,6 @@ export const clockStyleSchema = z.enum(["standard", "ethiopian"]);
 export const paymentMethodSchema = z.enum(["cash", "mobile_money", "bank_transfer"]);
 export const checkInSourceSchema = z.enum(["scanner_app", "usb_scanner", "manual"]);
 export const checkInOutcomeSchema = z.enum(["admitted", "override", "denied"]);
-export const memberAccessStatusSchema = z.enum(["active", "expiring", "grace", "expired"]);
+export const memberAccessStatusSchema = z.enum(["active", "expiring", "expired"]);
 export const rowStatusSchema = z.enum(["valid", "voided"]);
 export const billingPeriodStatusSchema = z.enum(["draft", "sent", "paid"]);

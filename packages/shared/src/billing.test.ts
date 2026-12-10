@@ -84,5 +84,18 @@ describe("billing helpers", () => {
     });
 
     expect(summary).toEqual({ memberCount: 2, rateBirr: 100, amountBirr: 200 });
+
+    // Fractional birr rate avoids IEEE-754 floating-point drift (3 * 100.10 = 300.30)
+    const fractional = calculateBillingSummary({
+      periodStart,
+      periodEnd,
+      rateBirr: 100.1,
+      memberships: [
+        { memberId: "m1", status: "valid", startDate: "2026-09-11", endDate: "2026-09-11" },
+        { memberId: "m2", status: "valid", startDate: "2026-10-10", endDate: "2026-10-10" },
+        { memberId: "m3", status: "valid", startDate: "2026-09-01", endDate: "2026-10-15" },
+      ],
+    });
+    expect(fractional).toEqual({ memberCount: 3, rateBirr: 100.1, amountBirr: 300.3 });
   });
 });

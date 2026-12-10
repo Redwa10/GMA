@@ -143,7 +143,7 @@ export default async function MemberGymPage({ params }: PageProps) {
         .is("anonymized_at", null),
       supabase
         .from("gyms")
-        .select("timezone, clock_style, expiring_threshold_days, grace_days")
+        .select("timezone, clock_style, expiring_threshold_days")
         .eq("id", gym.id)
         .maybeSingle(),
     ]);
@@ -243,7 +243,6 @@ export default async function MemberGymPage({ params }: PageProps) {
     effectiveEndDate,
     today: todayIso,
     expiringThresholdDays: gymSettings?.expiring_threshold_days ?? 3,
-    graceDays: gymSettings?.grace_days ?? 0,
   });
 
   const latestValid = normalizedMemberships.find((m) => m.status === "valid");
@@ -270,7 +269,6 @@ export default async function MemberGymPage({ params }: PageProps) {
         clock_style:
           gymSettings?.clock_style === "ethiopian" ? "ethiopian" : "standard",
         expiring_threshold_days: gymSettings?.expiring_threshold_days ?? 3,
-        grace_days: gymSettings?.grace_days ?? 0,
         theme_preset: normalizeThemePreset(gym.theme_preset),
         primary_color: normalizeHexColor(gym.primary_color),
       }}
@@ -296,12 +294,8 @@ export default async function MemberGymPage({ params }: PageProps) {
         checked_in_at: r.checked_in_at as string,
         outcome: r.outcome as "admitted" | "override" | "denied",
         status_at_scan:
-          (r.status_at_scan as
-            | "active"
-            | "expiring"
-            | "grace"
-            | "expired"
-            | null) ?? null,
+          (r.status_at_scan as "active" | "expiring" | "expired" | null) ??
+          null,
         override_reason: (r.override_reason as string | null) ?? null,
       }))}
       todayIso={todayIso}

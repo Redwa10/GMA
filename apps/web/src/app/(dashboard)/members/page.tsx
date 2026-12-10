@@ -138,7 +138,6 @@ export default async function MembersDirectoryPage() {
       effectiveEndDate,
       today: todayIso,
       expiringThresholdDays: gym.expiring_threshold_days,
-      graceDays: gym.grace_days,
     });
 
     const latestValid = memberMemberships.find((ms) => ms.status === "valid");
@@ -174,7 +173,6 @@ export default async function MembersDirectoryPage() {
       gymName={gym.name}
       timezone={timezone}
       clockStyle={gym.clock_style}
-      graceDays={gym.grace_days}
       expiringThresholdDays={gym.expiring_threshold_days}
       isOwner={activeMembership.role === "owner"}
       members={members}

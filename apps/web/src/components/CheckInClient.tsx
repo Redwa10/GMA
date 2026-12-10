@@ -517,7 +517,6 @@ export function CheckInClient({
         effectiveEndDate: member.effective_end_date,
         today: todayIso,
         expiringThresholdDays,
-        graceDays: 0,
       });
 
       const nowMs = Date.now();
@@ -671,7 +670,6 @@ export function CheckInClient({
           effectiveEndDate,
           today: todayIso,
           expiringThresholdDays,
-          graceDays: 0,
         });
 
         const latestValidMs = (msRows ?? []).find((r) => r.status === "valid");
@@ -1498,8 +1496,7 @@ export function CheckInClient({
                       scan.outcome === "denied"
                         ? "bg-error-container text-on-error-container"
                         : scan.outcome === "override" ||
-                            scan.status_at_scan === "expiring" ||
-                            scan.status_at_scan === "grace"
+                            scan.status_at_scan === "expiring"
                           ? "bg-[#fef3c7] text-[#b45309]"
                           : "bg-[#dcfce7] text-[#15803d]"
                     }`}

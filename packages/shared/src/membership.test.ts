@@ -25,7 +25,7 @@ describe("membership domain helpers", () => {
     expect(getEffectiveEndDate([{ status: "voided", endDate: "2026-10-10" }])).toBeNull();
   });
 
-  it("classifies active, expiring, grace, and expired statuses", () => {
+  it("classifies active, expiring, and expired statuses strictly by end_date", () => {
     const today = "2026-09-15";
 
     expect(
@@ -33,7 +33,6 @@ describe("membership domain helpers", () => {
         effectiveEndDate: "2026-09-19",
         today,
         expiringThresholdDays: 3,
-        graceDays: 0,
       }),
     ).toEqual({ status: "active", daysLeft: 4, isLastDay: false, entryAllowed: true });
 
@@ -42,7 +41,6 @@ describe("membership domain helpers", () => {
         effectiveEndDate: "2026-09-18",
         today,
         expiringThresholdDays: 3,
-        graceDays: 0,
       }),
     ).toEqual({ status: "expiring", daysLeft: 3, isLastDay: false, entryAllowed: true });
 
@@ -51,7 +49,6 @@ describe("membership domain helpers", () => {
         effectiveEndDate: "2026-09-15",
         today,
         expiringThresholdDays: 3,
-        graceDays: 0,
       }),
     ).toEqual({ status: "expiring", daysLeft: 0, isLastDay: true, entryAllowed: true });
 
@@ -60,27 +57,8 @@ describe("membership domain helpers", () => {
         effectiveEndDate: "2026-09-14",
         today,
         expiringThresholdDays: 3,
-        graceDays: 0,
       }),
     ).toEqual({ status: "expired", daysLeft: -1, isLastDay: false, entryAllowed: false });
-
-    expect(
-      calculateMembershipStatus({
-        effectiveEndDate: "2026-09-13",
-        today,
-        expiringThresholdDays: 3,
-        graceDays: 2,
-      }),
-    ).toEqual({ status: "grace", daysLeft: -2, isLastDay: false, entryAllowed: true });
-
-    expect(
-      calculateMembershipStatus({
-        effectiveEndDate: "2026-09-12",
-        today,
-        expiringThresholdDays: 3,
-        graceDays: 2,
-      }),
-    ).toEqual({ status: "expired", daysLeft: -3, isLastDay: false, entryAllowed: false });
 
     expect(
       calculateMembershipStatus({
@@ -90,7 +68,7 @@ describe("membership domain helpers", () => {
     ).toEqual({ status: "expired", daysLeft: null, isLastDay: false, entryAllowed: false });
   });
 
-  it("computes renewal dates and ensures grace never changes renewal start", () => {
+  it("computes renewal dates cleanly for active and expired memberships", () => {
     // Effective end >= today: stacks after effective_end_date
     expect(
       calculateRenewalDates({
@@ -100,7 +78,7 @@ describe("membership domain helpers", () => {
       }),
     ).toEqual({ startDate: "2026-09-16", endDate: "2026-10-15" });
 
-    // Effective end < today (even if in grace): starts today
+    // Effective end < today: starts today
     expect(
       calculateRenewalDates({
         effectiveEndDate: "2026-09-14",

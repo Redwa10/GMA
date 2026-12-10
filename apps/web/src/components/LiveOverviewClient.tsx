@@ -65,7 +65,7 @@ function formatSourceLabel(source: LiveFeedRow["source"]): string {
 function getRowHighlightClass(row: LiveFeedRow): string {
   if (row.status === "voided") return "opacity-60";
   if (row.status_at_scan === "expired") return "bg-[#fef2f2]/60";
-  if (row.status_at_scan === "expiring" || row.status_at_scan === "grace") {
+  if (row.status_at_scan === "expiring") {
     return "bg-[#fffbeb]/60";
   }
   return "";

@@ -1,11 +1,10 @@
 import { type IsoDate, addDays, diffDays, parseIsoDate } from "./date.js";
 
 export const DEFAULT_EXPIRING_THRESHOLD_DAYS = 3;
-export const DEFAULT_GRACE_DAYS = 0;
 export const DEFAULT_DUPLICATE_SCAN_WINDOW_MINS = 60;
 
 export type MembershipRowStatus = "valid" | "voided";
-export type MemberAccessStatus = "active" | "expiring" | "grace" | "expired";
+export type MemberAccessStatus = "active" | "expiring" | "expired";
 
 export interface MembershipInterval {
   status: MembershipRowStatus;
@@ -55,23 +54,19 @@ export function getEffectiveEndDate(
 }
 
 /**
- * Calculate active / expiring / grace / expired status from effective_end_date and today.
+ * Calculate active / expiring / expired status from effective_end_date and today.
+ * Memberships are strictly valid through effective_end_date and expired once today > effective_end_date.
  */
 export function calculateMembershipStatus(params: {
   effectiveEndDate: IsoDate | null;
   today: IsoDate;
   expiringThresholdDays?: number;
-  graceDays?: number;
 }): MembershipStatusResult {
   parseIsoDate(params.today);
   const threshold = params.expiringThresholdDays ?? DEFAULT_EXPIRING_THRESHOLD_DAYS;
-  const graceDays = params.graceDays ?? DEFAULT_GRACE_DAYS;
 
   if (!Number.isInteger(threshold) || threshold < 0) {
     throw new Error(`expiringThresholdDays must be a non-negative integer`);
-  }
-  if (!Number.isInteger(graceDays) || graceDays < 0) {
-    throw new Error(`graceDays must be a non-negative integer`);
   }
 
   if (params.effectiveEndDate === null) {
@@ -91,17 +86,13 @@ export function calculateMembershipStatus(params: {
       entryAllowed: true,
     };
   }
-  if (graceDays > 0 && daysLeft >= -graceDays) {
-    return { status: "grace", daysLeft, isLastDay: false, entryAllowed: true };
-  }
   return { status: "expired", daysLeft, isLastDay: false, entryAllowed: false };
 }
 
 /**
  * Renewal start date rule:
  * - if effective_end_date >= today: new_start = effective_end_date + 1
- * - otherwise (expired or in grace): new_start = today
- * Grace never changes renewal dates.
+ * - otherwise (expired): new_start = today
  */
 export function calculateRenewalDates(params: {
   effectiveEndDate: IsoDate | null;

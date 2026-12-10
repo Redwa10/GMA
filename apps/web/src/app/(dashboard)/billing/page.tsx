@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import {
+  addDays,
   billingPeriodRange,
   todayInGymTz,
   toEthiopian,
@@ -47,6 +48,8 @@ export default async function BillingPage({ searchParams }: BillingPageProps) {
       : defaultEthMonth;
 
   const range = billingPeriodRange(selectedEthYear, selectedEthMonth);
+  const utcWindowStart = `${addDays(range.periodStart, -1)}T00:00:00.000Z`;
+  const utcWindowEnd = `${addDays(range.periodEnd, 1)}T23:59:59.999Z`;
   const supabase = await createClient();
 
   const [previewResult, historyResult, paymentsResult] = await Promise.all([
@@ -70,6 +73,8 @@ export default async function BillingPage({ searchParams }: BillingPageProps) {
       )
       .eq("gym_id", gymId)
       .eq("status", "valid")
+      .gte("recorded_at", utcWindowStart)
+      .lte("recorded_at", utcWindowEnd)
       .order("recorded_at", { ascending: false }),
   ]);
 

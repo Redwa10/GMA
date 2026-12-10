@@ -74,18 +74,14 @@ export default function LookupScreen() {
           effectiveEndDate: item.effective_end_date,
           today,
           expiringThresholdDays: gymSettings?.expiring_threshold_days,
-          graceDays: gymSettings?.grace_days,
         });
         return { item, st };
       })
       .filter(({ st }) => {
         if (chip === "all") return true;
-        if (chip === "expiring") {
-          return st.status === "expiring" || st.status === "grace";
-        }
         return st.status === (chip as MemberAccessStatus);
       });
-  }, [chip, gymSettings?.expiring_threshold_days, gymSettings?.grace_days, members, today]);
+  }, [chip, gymSettings?.expiring_threshold_days, members, today]);
 
   if (!selectedGym) return null;
 
@@ -152,7 +148,7 @@ export default function LookupScreen() {
           const pill =
             st.status === "active"
               ? { bg: "#dcfce7", text: "#15803d", label: `${st.daysLeft}d left` }
-              : st.status === "expiring" || st.status === "grace"
+              : st.status === "expiring"
                 ? {
                     bg: "#fef3c7",
                     text: "#b45309",

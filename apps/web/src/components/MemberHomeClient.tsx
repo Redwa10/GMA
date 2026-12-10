@@ -54,7 +54,6 @@ interface MemberHomeClientProps {
     timezone: string;
     clock_style: ClockStyle;
     expiring_threshold_days: number;
-    grace_days: number;
     theme_preset: string;
     primary_color: string;
   };
@@ -245,7 +244,6 @@ export function MemberHomeClient({
       effectiveEndDate: membership.effective_end_date,
       today: localToday,
       expiringThresholdDays: gym.expiring_threshold_days,
-      graceDays: gym.grace_days,
     });
     return {
       plan_name: membership.plan_name,
@@ -254,7 +252,7 @@ export function MemberHomeClient({
       days_left: evaluated.daysLeft,
       is_last_day: evaluated.isLastDay,
     };
-  }, [gym.expiring_threshold_days, gym.grace_days, gym.timezone, isOnline, membership]);
+  }, [gym.expiring_threshold_days, gym.timezone, isOnline, membership]);
 
   function handleLocaleChange(next: MemberLocale) {
     setLocale(next);
@@ -278,7 +276,7 @@ export function MemberHomeClient({
               ? `${t.statusActive} · ${t.statusDaysLeft(liveMembership.days_left)}`
               : t.statusActive,
         }
-      : liveMembership.status === "expiring" || liveMembership.status === "grace"
+      : liveMembership.status === "expiring"
         ? {
             bg: "bg-[#FEF3C7] border-[#FCD34D]",
             dot: "bg-[#D97706]",
@@ -299,7 +297,6 @@ export function MemberHomeClient({
 
   const showRenewPrompt =
     liveMembership.status === "expiring" ||
-    liveMembership.status === "grace" ||
     liveMembership.status === "expired";
 
   const progressPct = Math.min(

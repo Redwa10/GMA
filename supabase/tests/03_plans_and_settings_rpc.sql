@@ -51,16 +51,16 @@ SELECT is(
 -- 2. Gym A owner can update gym settings + audit log written
 -- ---------------------------------------------------------------------------
 SELECT is(
-  (SELECT grace_days FROM public.update_gym_settings(
+  (SELECT expiring_threshold_days FROM public.update_gym_settings(
     '11111111-1111-4111-8111-111111111100',
     'https://example.invalid/addis-iron/new-logo.png',
     'Mon-Sun 06:00-22:00',
     '+251911223344',
     5,
-    2,
+    0,
     45
   )),
-  2,
+  5,
   'Owner A can update Gym A settings via update_gym_settings RPC'
 );
 

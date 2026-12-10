@@ -9,7 +9,6 @@ export interface GymRecord {
   timezone: string;
   clock_style: "standard" | "ethiopian";
   expiring_threshold_days: number;
-  grace_days: number;
   duplicate_scan_window_mins: number;
   opening_hours: string | null;
   support_phone: string | null;
