@@ -10,6 +10,7 @@ interface MiddlewareCookieToSet {
 
 const SUBDOMAIN_PASSTHROUGH_PREFIXES = [
   "/m",
+  "/admin",
   "/api",
   "/_next",
   "/icons",

@@ -8,6 +8,8 @@ import {
   type AdminGymOverviewRow,
 } from "@/components/PlatformAdminClient";
 
+export const dynamic = "force-dynamic";
+
 export const metadata: Metadata = {
   title: "Platform Operator — GymLink",
   robots: { index: false, follow: false },
@@ -23,13 +25,11 @@ export default async function PlatformAdminPage() {
     redirect("/login");
   }
 
-  const { data: adminRow } = await supabase
-    .from("platform_admins")
-    .select("user_id")
-    .eq("user_id", user.id)
-    .maybeSingle();
+  const { data: isAdmin, error: adminCheckError } = await supabase.rpc(
+    "check_is_platform_admin",
+  );
 
-  if (!adminRow) {
+  if (adminCheckError || !isAdmin) {
     notFound();
   }
 
