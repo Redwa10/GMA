@@ -6,4 +6,5 @@ export * from "./member-code.js";
 export * from "./billing.js";
 export * from "./busyness.js";
 export * from "./exercises.js";
+export * from "./progress.js";
 export * from "./schemas.js";

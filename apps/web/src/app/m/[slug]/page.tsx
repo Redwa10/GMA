@@ -8,6 +8,7 @@ import {
   todayInGymTz,
   type GymBusynessSnapshot,
   type MembershipInterval,
+  type WeightLogEntry,
 } from "@gympass/shared";
 import { createClient } from "@/lib/supabase/server";
 import { getCanonicalGymUrl } from "@/lib/site-url";
@@ -205,6 +206,7 @@ export default async function MemberGymPage({ params }: PageProps) {
     { data: checkInRows },
     signedPhoto,
     busynessResult,
+    progressResult,
   ] = await Promise.all([
     supabase
       .from("memberships")
@@ -225,6 +227,10 @@ export default async function MemberGymPage({ params }: PageProps) {
       .from("member-photos")
       .createSignedUrl(memberRow.photo_path, 3600),
     supabase.rpc("get_gym_busyness", { p_gym_id: gym.id }),
+    supabase.rpc("get_member_progress", {
+      p_member_id: memberRow.id,
+      p_limit: 60,
+    }),
   ]);
 
   const busyness: GymBusynessSnapshot | null =
@@ -233,6 +239,43 @@ export default async function MemberGymPage({ params }: PageProps) {
     typeof busynessResult.data === "object"
       ? (busynessResult.data as GymBusynessSnapshot)
       : null;
+
+  const progressPayload =
+    !progressResult.error &&
+    progressResult.data &&
+    typeof progressResult.data === "object"
+      ? (progressResult.data as {
+          height_cm?: number | null;
+          logs?: Array<{
+            id: string;
+            weight_kg: number | string;
+            height_cm: number | string | null;
+            recorded_on: string;
+            created_at?: string;
+          }>;
+        })
+      : null;
+
+  const initialHeightCm: number | null =
+    progressPayload?.height_cm !== null &&
+    progressPayload?.height_cm !== undefined
+      ? Number(progressPayload.height_cm)
+      : null;
+
+  const initialWeightLogs: WeightLogEntry[] = Array.isArray(
+    progressPayload?.logs,
+  )
+    ? progressPayload.logs.map((row) => ({
+        id: row.id,
+        weight_kg: Number(row.weight_kg),
+        height_cm:
+          row.height_cm !== null && row.height_cm !== undefined
+            ? Number(row.height_cm)
+            : null,
+        recorded_on: row.recorded_on,
+        created_at: row.created_at,
+      }))
+    : [];
 
   const timezone = gymSettings?.timezone || "Africa/Addis_Ababa";
   const todayIso = todayInGymTz(timezone);
@@ -303,6 +346,8 @@ export default async function MemberGymPage({ params }: PageProps) {
       }}
       streak={streak}
       busyness={busyness}
+      initialHeightCm={initialHeightCm}
+      initialWeightLogs={initialWeightLogs}
       checkIns={(checkInRows ?? []).map((r) => ({
         id: r.id as string,
         checked_in_at: r.checked_in_at as string,

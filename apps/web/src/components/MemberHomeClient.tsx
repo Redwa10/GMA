@@ -13,6 +13,7 @@ import {
   type ClockStyle,
   type GymBusynessSnapshot,
   type MemberAccessStatus,
+  type WeightLogEntry,
 } from "@gympass/shared";
 import {
   daysInEthiopianMonth,
@@ -33,6 +34,7 @@ import {
 import type { WeeklyStreakSummary } from "@/lib/member-streak";
 import { MemberSignOutButton } from "@/components/MemberSignOutButton";
 import { MemberWorkoutTab } from "@/components/MemberWorkoutTab";
+import { MemberProgressTab } from "@/components/MemberProgressTab";
 
 export interface MemberCheckInItem {
   id: string;
@@ -79,12 +81,14 @@ interface MemberHomeClientProps {
   };
   streak: WeeklyStreakSummary;
   busyness?: GymBusynessSnapshot | null;
+  initialHeightCm?: number | null;
+  initialWeightLogs?: WeightLogEntry[];
   checkIns: MemberCheckInItem[];
   todayIso: string;
   totalGyms: number;
 }
 
-type TabKey = "home" | "workout" | "activity" | "account";
+type TabKey = "home" | "workout" | "progress" | "activity" | "account";
 
 export function MemberHomeClient({
   gym,
@@ -92,6 +96,8 @@ export function MemberHomeClient({
   membership,
   streak,
   busyness = null,
+  initialHeightCm = null,
+  initialWeightLogs = [],
   checkIns,
   todayIso,
   totalGyms,
@@ -865,6 +871,21 @@ export function MemberHomeClient({
         {/* WORKOUT TAB (F25) */}
         {activeTab === "workout" ? <MemberWorkoutTab locale={locale} /> : null}
 
+        {/* PROGRESS TAB (F26) */}
+        {activeTab === "progress" ? (
+          <MemberProgressTab
+            gymSlug={gym.slug}
+            memberId={member.id}
+            timezone={gym.timezone}
+            todayIso={todayIso}
+            validCheckInTimestamps={validCheckIns.map((c) => c.checked_in_at)}
+            initialHeightCm={initialHeightCm}
+            initialWeightLogs={initialWeightLogs}
+            locale={locale}
+            isOnline={isOnline}
+          />
+        ) : null}
+
         {/* ACTIVITY TAB */}
         {activeTab === "activity" ? (
           <>
@@ -1300,13 +1321,14 @@ export function MemberHomeClient({
       {/* Bottom Tab Navigation */}
       <nav
         aria-label="Member navigation"
-        className="fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-[#e3eae7] px-3 py-2"
+        className="fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-[#e3eae7] px-2 py-2"
       >
-        <div className="max-w-md mx-auto grid grid-cols-4 gap-1.5">
+        <div className="max-w-md mx-auto grid grid-cols-5 gap-1">
           {(
             [
               { key: "home", icon: "home", label: t.tabHome },
               { key: "workout", icon: "fitness_center", label: t.tabWorkout },
+              { key: "progress", icon: "monitoring", label: t.tabProgress },
               { key: "activity", icon: "calendar_month", label: t.tabActivity },
               { key: "account", icon: "person", label: t.tabAccount },
             ] as const
@@ -1317,16 +1339,18 @@ export function MemberHomeClient({
                 key={item.key}
                 type="button"
                 onClick={() => setActiveTab(item.key)}
-                className={`min-h-[48px] rounded-xl flex flex-col items-center justify-center gap-0.5 transition-colors ${
+                className={`min-h-[48px] px-0.5 rounded-xl flex flex-col items-center justify-center gap-0.5 transition-colors ${
                   active
                     ? "bg-[var(--gym-tint)] text-[var(--gym-primary)]"
                     : "text-[#6c7a77] hover:text-[#161d1c]"
                 }`}
               >
-                <span className="material-symbols-outlined text-[22px]">
+                <span className="material-symbols-outlined text-[21px]">
                   {item.icon}
                 </span>
-                <span className="text-[11px] font-bold">{item.label}</span>
+                <span className="text-[10px] font-bold leading-none truncate max-w-full">
+                  {item.label}
+                </span>
               </button>
             );
           })}
