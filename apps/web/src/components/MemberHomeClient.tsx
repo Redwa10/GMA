@@ -32,6 +32,7 @@ import {
 } from "@/lib/member-i18n";
 import type { WeeklyStreakSummary } from "@/lib/member-streak";
 import { MemberSignOutButton } from "@/components/MemberSignOutButton";
+import { MemberWorkoutTab } from "@/components/MemberWorkoutTab";
 
 export interface MemberCheckInItem {
   id: string;
@@ -83,7 +84,7 @@ interface MemberHomeClientProps {
   totalGyms: number;
 }
 
-type TabKey = "home" | "activity" | "account";
+type TabKey = "home" | "workout" | "activity" | "account";
 
 export function MemberHomeClient({
   gym,
@@ -861,6 +862,9 @@ export function MemberHomeClient({
           </>
         ) : null}
 
+        {/* WORKOUT TAB (F25) */}
+        {activeTab === "workout" ? <MemberWorkoutTab locale={locale} /> : null}
+
         {/* ACTIVITY TAB */}
         {activeTab === "activity" ? (
           <>
@@ -1296,12 +1300,13 @@ export function MemberHomeClient({
       {/* Bottom Tab Navigation */}
       <nav
         aria-label="Member navigation"
-        className="fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-[#e3eae7] px-4 py-2"
+        className="fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-[#e3eae7] px-3 py-2"
       >
-        <div className="max-w-md mx-auto grid grid-cols-3 gap-2">
+        <div className="max-w-md mx-auto grid grid-cols-4 gap-1.5">
           {(
             [
               { key: "home", icon: "home", label: t.tabHome },
+              { key: "workout", icon: "fitness_center", label: t.tabWorkout },
               { key: "activity", icon: "calendar_month", label: t.tabActivity },
               { key: "account", icon: "person", label: t.tabAccount },
             ] as const
