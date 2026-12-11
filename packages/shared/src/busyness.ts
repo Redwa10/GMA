@@ -20,8 +20,15 @@ export interface GymBusynessSnapshot {
   active_count: number;
   busy_threshold: number;
   level: GymBusynessLevel;
+  current_dow: number;
   current_hour: number;
   hourly_profile: HourlyBusynessPoint[];
+  weekly_profiles?: Record<string, HourlyBusynessPoint[]>;
+}
+
+export interface QuietestWindow {
+  startHour: number;
+  endHour: number;
 }
 
 /**
@@ -60,4 +67,41 @@ export function formatBusynessHourLabel(
   if (h < 12) return `${h}a`;
   if (h === 12) return "12p";
   return `${h - 12}p`;
+}
+
+/**
+ * Find the lowest-traffic 2-hour window between 06:00 and 21:00 (pairs [h, h+1] where
+ * h is in 6..20, representing [h:00, (h+2):00]). Returns null if no history exists.
+ */
+export function findQuietestWindow(
+  profile: ReadonlyArray<HourlyBusynessPoint>,
+): QuietestWindow | null {
+  if (!profile || profile.length === 0) return null;
+
+  const byHour = new Map<number, number>();
+  let total = 0;
+  for (const point of profile) {
+    byHour.set(point.hour, point.avg_count);
+    total += point.avg_count;
+  }
+
+  if (total <= 0) return null;
+
+  let bestStart: number | null = null;
+  let bestSum = Number.POSITIVE_INFINITY;
+
+  // Evaluate 2-hour windows starting at hour h (06:00..19:00 -> ending 08:00..21:00)
+  for (let h = BUSYNESS_PROFILE_START_HOUR; h <= 19; h++) {
+    const a = byHour.get(h);
+    const b = byHour.get(h + 1);
+    if (a === undefined || b === undefined) continue;
+    const sum = a + b;
+    if (sum < bestSum) {
+      bestSum = sum;
+      bestStart = h;
+    }
+  }
+
+  if (bestStart === null) return null;
+  return { startHour: bestStart, endHour: bestStart + 2 };
 }

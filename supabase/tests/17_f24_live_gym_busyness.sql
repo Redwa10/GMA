@@ -2,7 +2,7 @@ BEGIN;
 
 SET search_path TO public, extensions;
 
-SELECT plan(9);
+SELECT plan(11);
 
 -- 1. Seeded Gym A defaults to busy_threshold = 25
 SELECT is(
@@ -103,11 +103,25 @@ SELECT is(
   'get_gym_busyness classifies busy at >= 80%'
 );
 
--- 5. Zero member PII keys in returned JSON
+-- 5. Zero member PII keys in returned JSON + 7-day weekly_profiles & current_dow
 SELECT is(
   (SELECT array_agg(k ORDER BY k) FROM jsonb_object_keys(public.get_gym_busyness('11111111-1111-4111-8111-111111111100')) AS k),
-  ARRAY['active_count', 'busy_threshold', 'current_hour', 'hourly_profile', 'level'],
+  ARRAY['active_count', 'busy_threshold', 'current_dow', 'current_hour', 'hourly_profile', 'level', 'weekly_profiles'],
   'get_gym_busyness exposes only aggregate keys with zero member PII'
+);
+
+SELECT ok(
+  ((public.get_gym_busyness('11111111-1111-4111-8111-111111111100')->>'current_dow')::integer BETWEEN 0 AND 6),
+  'get_gym_busyness returns current_dow in 0..6'
+);
+
+SELECT is(
+  (SELECT count(*)::integer
+   FROM jsonb_each(public.get_gym_busyness('11111111-1111-4111-8111-111111111100')->'weekly_profiles') AS kv(k, v)
+   WHERE k IN ('0', '1', '2', '3', '4', '5', '6')
+     AND jsonb_array_length(v) = 17),
+  7,
+  'weekly_profiles contains all 7 weekdays ("0".."6") each with 17 hourly buckets (06:00..22:00)'
 );
 
 -- 6. Cross-tenant isolation: Gym A member cannot query Gym B busyness

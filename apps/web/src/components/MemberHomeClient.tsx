@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { QRCodeCanvas } from "qrcode.react";
 import {
   calculateMembershipStatus,
+  findQuietestWindow,
   formatBusynessHourLabel,
   formatTime,
   todayInGymTz,
@@ -98,7 +99,10 @@ export function MemberHomeClient({
   const [activeTab, setActiveTab] = useState<TabKey>("home");
   const [locale, setLocale] = useState<MemberLocale>("en");
   const [qrOpen, setQrOpen] = useState(false);
-  const [busynessExpanded, setBusynessExpanded] = useState(false);
+  const [busynessSheetOpen, setBusynessSheetOpen] = useState(false);
+  const [selectedDow, setSelectedDow] = useState<number>(
+    () => busyness?.current_dow ?? 1,
+  );
   const qrWrapRef = useRef<HTMLDivElement | null>(null);
 
   // Offline status, graceful photo fallback & PWA install state (F20)
@@ -753,10 +757,19 @@ export function MemberHomeClient({
               </button>
             </section>
 
-            {/* Live Gym Busyness & Peak-Hours Card (F24) */}
+            {/* Live Gym Busyness Card — Tappable to open Crowd & Peak Hours View (F24) */}
             {busyness || !isOnline ? (
-              <section className="bg-white rounded-2xl border border-[#e3eae7] shadow-[0_1px_4px_rgba(15,23,42,0.05)] p-5 flex flex-col gap-3">
-                <div className="flex items-center justify-between gap-3">
+              <button
+                type="button"
+                onClick={() => {
+                  if (busyness) {
+                    setSelectedDow(busyness.current_dow ?? 1);
+                  }
+                  setBusynessSheetOpen(true);
+                }}
+                className="w-full text-left bg-white rounded-2xl border border-[#e3eae7] hover:border-[var(--gym-border)] shadow-[0_1px_4px_rgba(15,23,42,0.05)] p-5 flex flex-col gap-3 transition-colors cursor-pointer"
+              >
+                <div className="flex items-center justify-between gap-3 w-full">
                   <div className="min-w-0">
                     <p className="text-[11px] font-bold uppercase tracking-wider text-[#6c7a77]">
                       {t.busynessTitle}
@@ -802,93 +815,13 @@ export function MemberHomeClient({
                   ) : null}
                 </div>
 
-                {isOnline && busyness ? (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => setBusynessExpanded((prev) => !prev)}
-                      aria-expanded={busynessExpanded}
-                      className="w-full pt-2 border-t border-[#e3eae7] flex items-center justify-between text-[12px] font-bold text-[var(--gym-primary)] cursor-pointer"
-                    >
-                      <span>{t.busynessPeakHoursToggle}</span>
-                      <span className="material-symbols-outlined text-[18px]">
-                        {busynessExpanded ? "expand_less" : "expand_more"}
-                      </span>
-                    </button>
-
-                    {busynessExpanded ? (
-                      <div className="flex flex-col gap-2 pt-1">
-                        <p className="text-[11px] text-[#6c7a77]">
-                          {t.busynessPeakHoursHint}
-                        </p>
-                        {(() => {
-                          const maxAvg = Math.max(
-                            ...busyness.hourly_profile.map((h) => h.avg_count),
-                            0,
-                          );
-                          if (maxAvg <= 0) {
-                            return (
-                              <p className="text-[12px] text-[#6c7a77] bg-[var(--gym-tint)] rounded-xl px-3 py-3 text-center">
-                                {t.busynessNoHistory}
-                              </p>
-                            );
-                          }
-                          return (
-                            <div className="flex flex-col gap-1.5">
-                              <div className="h-24 flex items-end gap-1 pt-2 px-1">
-                                {busyness.hourly_profile.map((bucket) => {
-                                  const isNow =
-                                    bucket.hour === busyness.current_hour;
-                                  const heightPct = Math.max(
-                                    8,
-                                    Math.round(
-                                      (bucket.avg_count / maxAvg) * 100,
-                                    ),
-                                  );
-                                  return (
-                                    <div
-                                      key={bucket.hour}
-                                      title={`${formatBusynessHourLabel(bucket.hour, gym.clock_style, locale)}: ${bucket.avg_count}`}
-                                      className="flex-1 h-full flex flex-col justify-end items-center"
-                                    >
-                                      <div
-                                        className={`w-full rounded-t-md transition-all ${
-                                          isNow
-                                            ? "bg-[var(--gym-primary)]"
-                                            : "bg-[var(--gym-border)]"
-                                        }`}
-                                        style={{ height: `${heightPct}%` }}
-                                      />
-                                    </div>
-                                  );
-                                })}
-                              </div>
-                              <div className="flex items-center justify-between text-[10px] font-bold text-[#6c7a77] px-0.5">
-                                {[6, 10, 14, 18, 22].map((hr) => (
-                                  <span
-                                    key={hr}
-                                    className={
-                                      hr === busyness.current_hour
-                                        ? "text-[var(--gym-primary)]"
-                                        : undefined
-                                    }
-                                  >
-                                    {formatBusynessHourLabel(
-                                      hr,
-                                      gym.clock_style,
-                                      locale,
-                                    )}
-                                  </span>
-                                ))}
-                              </div>
-                            </div>
-                          );
-                        })()}
-                      </div>
-                    ) : null}
-                  </>
-                ) : null}
-              </section>
+                <div className="w-full pt-2 border-t border-[#e3eae7] flex items-center justify-between text-[12px] font-bold text-[var(--gym-primary)]">
+                  <span>{t.busynessViewPeakHours}</span>
+                  <span className="material-symbols-outlined text-[18px]">
+                    chevron_right
+                  </span>
+                </div>
+              </button>
             ) : null}
 
             {/* Weekly Streak Card */}
@@ -1394,6 +1327,272 @@ export function MemberHomeClient({
           })}
         </div>
       </nav>
+
+      {/* Full-Screen Crowd & Peak Hours Detail View (F24) */}
+      {busynessSheetOpen ? (
+        <div
+          className="fixed inset-0 z-50 bg-[var(--gym-bg)] overflow-y-auto px-4 py-6"
+          role="dialog"
+          aria-modal="true"
+          aria-label={t.busynessDetailTitle}
+        >
+          <div className="w-full max-w-md mx-auto flex flex-col gap-5 pb-10">
+            {/* Top Bar */}
+            <div className="flex items-center justify-between gap-3">
+              <button
+                type="button"
+                onClick={() => setBusynessSheetOpen(false)}
+                className="min-h-[42px] px-3 rounded-xl bg-white border border-[#e3eae7] text-[#161d1c] text-[13px] font-bold inline-flex items-center gap-1 shadow-xs cursor-pointer"
+              >
+                <span className="material-symbols-outlined text-[18px]">
+                  arrow_back
+                </span>
+                <span>{t.back}</span>
+              </button>
+              <div className="text-right min-w-0">
+                <h2 className="text-[16px] font-extrabold text-[#161d1c] truncate">
+                  {t.busynessDetailTitle}
+                </h2>
+                <p className="text-[11px] font-semibold text-[#6c7a77] truncate">
+                  {gym.name}
+                </p>
+              </div>
+            </div>
+
+            {!isOnline ? (
+              <section className="bg-white rounded-2xl border border-[#e3eae7] p-6 text-center flex flex-col items-center gap-2">
+                <span className="material-symbols-outlined text-[32px] text-[#B45309]">
+                  wifi_off
+                </span>
+                <p className="text-[14px] font-bold text-[#161d1c]">
+                  {t.busynessOfflineNote}
+                </p>
+              </section>
+            ) : busyness ? (
+              (() => {
+                const isViewingToday = selectedDow === busyness.current_dow;
+                const activeProfile =
+                  busyness.weekly_profiles?.[String(selectedDow)] ??
+                  (isViewingToday ? busyness.hourly_profile : []);
+                const quietest = findQuietestWindow(activeProfile);
+                const maxAvg = Math.max(
+                  ...activeProfile.map((h) => h.avg_count),
+                  0,
+                );
+                const capacityPct = Math.min(
+                  100,
+                  Math.round(
+                    (busyness.active_count /
+                      Math.max(1, busyness.busy_threshold)) *
+                      100,
+                  ),
+                );
+                const weekdayButtons = [
+                  { dow: 1, label: t.weekdays[0] },
+                  { dow: 2, label: t.weekdays[1] },
+                  { dow: 3, label: t.weekdays[2] },
+                  { dow: 4, label: t.weekdays[3] },
+                  { dow: 5, label: t.weekdays[4] },
+                  { dow: 6, label: t.weekdays[5] },
+                  { dow: 0, label: t.weekdays[6] },
+                ];
+
+                return (
+                  <>
+                    {/* Live Floor Capacity Gauge */}
+                    <section className="bg-white rounded-2xl border border-[#e3eae7] shadow-xs p-5 flex flex-col gap-4">
+                      <div className="flex items-start justify-between gap-3">
+                        <div>
+                          <p className="text-[11px] font-bold uppercase tracking-wider text-[#6c7a77]">
+                            {t.busynessCapacityGauge}
+                          </p>
+                          <p className="text-[26px] font-extrabold text-[#161d1c] mt-0.5 leading-tight">
+                            {t.busynessCapacityOf(
+                              busyness.active_count,
+                              busyness.busy_threshold,
+                            )}
+                          </p>
+                          <p className="text-[12px] text-[#6c7a77] mt-0.5">
+                            {t.busynessFloorCount(busyness.active_count)}
+                          </p>
+                        </div>
+                        <span
+                          className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full border text-[11px] font-extrabold uppercase tracking-wider shrink-0 ${
+                            busyness.level === "busy"
+                              ? "bg-[#FEE2E2] border-[#FCA5A5] text-[#DC2626]"
+                              : busyness.level === "moderate"
+                                ? "bg-[#FEF3C7] border-[#FCD34D] text-[#B45309]"
+                                : "bg-[#DCFCE7] border-[#86EFAC] text-[#16A34A]"
+                          }`}
+                        >
+                          <span
+                            className={`w-2 h-2 rounded-full ${
+                              busyness.level === "busy"
+                                ? "bg-[#DC2626]"
+                                : busyness.level === "moderate"
+                                  ? "bg-[#D97706]"
+                                  : "bg-[#16A34A]"
+                            }`}
+                          />
+                          <span>
+                            {busyness.level === "busy"
+                              ? t.busynessBusy
+                              : busyness.level === "moderate"
+                                ? t.busynessModerate
+                                : t.busynessQuiet}
+                          </span>
+                        </span>
+                      </div>
+
+                      {/* Capacity Progress Bar */}
+                      <div className="flex flex-col gap-1.5">
+                        <div className="h-3.5 rounded-full bg-[var(--gym-tint)] overflow-hidden">
+                          <div
+                            className={`h-full rounded-full transition-all ${
+                              busyness.level === "busy"
+                                ? "bg-[#DC2626]"
+                                : busyness.level === "moderate"
+                                  ? "bg-[#D97706]"
+                                  : "bg-[#16A34A]"
+                            }`}
+                            style={{ width: `${Math.max(4, capacityPct)}%` }}
+                          />
+                        </div>
+                        <div className="flex items-center justify-between text-[10px] font-bold text-[#6c7a77]">
+                          <span>0%</span>
+                          <span>40%</span>
+                          <span>80%</span>
+                          <span>100%</span>
+                        </div>
+                      </div>
+
+                      {quietest ? (
+                        <div className="rounded-xl bg-[var(--gym-tint)] border border-[var(--gym-border)] px-3.5 py-2.5 flex items-center justify-between gap-2">
+                          <span className="text-[12px] font-bold text-[#3c4947] inline-flex items-center gap-1.5">
+                            <span className="material-symbols-outlined text-[18px] text-[var(--gym-primary)]">
+                              schedule
+                            </span>
+                            <span>{t.busynessBestTime}</span>
+                          </span>
+                          <span className="text-[13px] font-extrabold text-[var(--gym-primary)]">
+                            {formatBusynessHourLabel(
+                              quietest.startHour,
+                              gym.clock_style,
+                              locale,
+                            )}{" "}
+                            –{" "}
+                            {formatBusynessHourLabel(
+                              quietest.endHour,
+                              gym.clock_style,
+                              locale,
+                            )}
+                          </span>
+                        </div>
+                      ) : null}
+                    </section>
+
+                    {/* 7-Day Weekday Selector & Hourly Bar Chart */}
+                    <section className="bg-white rounded-2xl border border-[#e3eae7] shadow-xs p-5 flex flex-col gap-4">
+                      <div>
+                        <h3 className="text-[16px] font-extrabold text-[#161d1c]">
+                          {t.busynessWeeklySchedule}
+                        </h3>
+                        <p className="text-[12px] text-[#6c7a77]">
+                          {t.busynessPeakHoursHint}
+                        </p>
+                      </div>
+
+                      <div className="grid grid-cols-7 gap-1">
+                        {weekdayButtons.map((day) => {
+                          const isSelected = selectedDow === day.dow;
+                          const isTodayBtn = day.dow === busyness.current_dow;
+                          return (
+                            <button
+                              key={day.dow}
+                              type="button"
+                              onClick={() => setSelectedDow(day.dow)}
+                              className={`min-h-[44px] rounded-xl text-[11px] font-extrabold flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer ${
+                                isSelected
+                                  ? "bg-[var(--gym-primary)] text-[var(--gym-on-primary)] shadow-xs"
+                                  : "bg-[var(--gym-tint)] text-[#3c4947]"
+                              }`}
+                            >
+                              <span>{day.label}</span>
+                              {isTodayBtn ? (
+                                <span
+                                  className={`w-1.5 h-1.5 rounded-full ${
+                                    isSelected
+                                      ? "bg-[var(--gym-on-primary)]"
+                                      : "bg-[var(--gym-primary)]"
+                                  }`}
+                                />
+                              ) : null}
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {maxAvg <= 0 ? (
+                        <p className="text-[13px] text-[#6c7a77] bg-[var(--gym-tint)] rounded-xl px-4 py-6 text-center">
+                          {t.busynessNoHistory}
+                        </p>
+                      ) : (
+                        <div className="flex flex-col gap-2 pt-2">
+                          <div className="h-36 flex items-end gap-1 px-1">
+                            {activeProfile.map((bucket) => {
+                              const isNow =
+                                isViewingToday &&
+                                bucket.hour === busyness.current_hour;
+                              const heightPct = Math.max(
+                                8,
+                                Math.round((bucket.avg_count / maxAvg) * 100),
+                              );
+                              return (
+                                <div
+                                  key={bucket.hour}
+                                  title={`${formatBusynessHourLabel(bucket.hour, gym.clock_style, locale)}: ${bucket.avg_count}`}
+                                  className="flex-1 h-full flex flex-col justify-end items-center gap-1"
+                                >
+                                  <div
+                                    className={`w-full rounded-t-md transition-all ${
+                                      isNow
+                                        ? "bg-[var(--gym-primary)]"
+                                        : "bg-[var(--gym-border)]"
+                                    }`}
+                                    style={{ height: `${heightPct}%` }}
+                                  />
+                                </div>
+                              );
+                            })}
+                          </div>
+                          <div className="flex items-center justify-between text-[10px] font-bold text-[#6c7a77] px-0.5">
+                            {[6, 10, 14, 18, 22].map((hr) => (
+                              <span
+                                key={hr}
+                                className={
+                                  isViewingToday && hr === busyness.current_hour
+                                    ? "text-[var(--gym-primary)]"
+                                    : undefined
+                                }
+                              >
+                                {formatBusynessHourLabel(
+                                  hr,
+                                  gym.clock_style,
+                                  locale,
+                                )}
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </section>
+                  </>
+                );
+              })()
+            ) : null}
+          </div>
+        </div>
+      ) : null}
 
       {/* High-Contrast QR Pass Overlay */}
       {qrOpen ? (

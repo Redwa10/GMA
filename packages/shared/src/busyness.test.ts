@@ -6,6 +6,7 @@ import {
   DEFAULT_BUSY_THRESHOLD,
   MIN_BUSY_THRESHOLD,
   classifyBusynessLevel,
+  findQuietestWindow,
   formatBusynessHourLabel,
 } from "./busyness.js";
 
@@ -41,5 +42,22 @@ describe("gym busyness helpers", () => {
     expect(formatBusynessHourLabel(22, "standard", "en")).toBe("10p");
     expect(formatBusynessHourLabel(6, "ethiopian", "am")).toBe("12ሰ");
     expect(formatBusynessHourLabel(7, "ethiopian", "am")).toBe("1ሰ");
+  });
+
+  it("finds the quietest 2-hour window between 06:00 and 21:00 (or null when empty)", () => {
+    const emptyProfile = Array.from({ length: 17 }, (_, i) => ({
+      hour: 6 + i,
+      avg_count: 0,
+    }));
+    expect(findQuietestWindow(emptyProfile)).toBeNull();
+    expect(findQuietestWindow([])).toBeNull();
+
+    const profile = Array.from({ length: 17 }, (_, i) => {
+      const hour = 6 + i;
+      // Dip at 13:00 and 14:00 (window 13:00 - 15:00)
+      const avg = hour === 13 ? 0.5 : hour === 14 ? 0.5 : 8.0;
+      return { hour, avg_count: avg };
+    });
+    expect(findQuietestWindow(profile)).toEqual({ startHour: 13, endHour: 15 });
   });
 });
