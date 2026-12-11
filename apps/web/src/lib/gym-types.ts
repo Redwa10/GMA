@@ -10,6 +10,7 @@ export interface GymRecord {
   clock_style: "standard" | "ethiopian";
   expiring_threshold_days: number;
   duplicate_scan_window_mins: number;
+  busy_threshold: number;
   opening_hours: string | null;
   support_phone: string | null;
   logo_url: string | null;

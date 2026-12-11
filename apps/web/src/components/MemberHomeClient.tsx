@@ -6,9 +6,11 @@ import { useRouter } from "next/navigation";
 import { QRCodeCanvas } from "qrcode.react";
 import {
   calculateMembershipStatus,
+  formatBusynessHourLabel,
   formatTime,
   todayInGymTz,
   type ClockStyle,
+  type GymBusynessSnapshot,
   type MemberAccessStatus,
 } from "@gympass/shared";
 import {
@@ -74,6 +76,7 @@ interface MemberHomeClientProps {
     is_last_day: boolean;
   };
   streak: WeeklyStreakSummary;
+  busyness?: GymBusynessSnapshot | null;
   checkIns: MemberCheckInItem[];
   todayIso: string;
   totalGyms: number;
@@ -86,6 +89,7 @@ export function MemberHomeClient({
   member,
   membership,
   streak,
+  busyness = null,
   checkIns,
   todayIso,
   totalGyms,
@@ -94,6 +98,7 @@ export function MemberHomeClient({
   const [activeTab, setActiveTab] = useState<TabKey>("home");
   const [locale, setLocale] = useState<MemberLocale>("en");
   const [qrOpen, setQrOpen] = useState(false);
+  const [busynessExpanded, setBusynessExpanded] = useState(false);
   const qrWrapRef = useRef<HTMLDivElement | null>(null);
 
   // Offline status, graceful photo fallback & PWA install state (F20)
@@ -747,6 +752,144 @@ export function MemberHomeClient({
                 <span>{t.showCheckInCode}</span>
               </button>
             </section>
+
+            {/* Live Gym Busyness & Peak-Hours Card (F24) */}
+            {busyness || !isOnline ? (
+              <section className="bg-white rounded-2xl border border-[#e3eae7] shadow-[0_1px_4px_rgba(15,23,42,0.05)] p-5 flex flex-col gap-3">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-[#6c7a77]">
+                      {t.busynessTitle}
+                    </p>
+                    {!isOnline ? (
+                      <p className="text-[12px] text-[#6c7a77] mt-1">
+                        {t.busynessOfflineNote}
+                      </p>
+                    ) : busyness ? (
+                      <p className="text-[14px] font-bold text-[#161d1c] mt-0.5">
+                        {t.busynessFloorCount(busyness.active_count)}
+                      </p>
+                    ) : null}
+                  </div>
+
+                  {isOnline && busyness ? (
+                    <span
+                      className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full border text-[11px] font-extrabold uppercase tracking-wider shrink-0 ${
+                        busyness.level === "busy"
+                          ? "bg-[#FEE2E2] border-[#FCA5A5] text-[#DC2626]"
+                          : busyness.level === "moderate"
+                            ? "bg-[#FEF3C7] border-[#FCD34D] text-[#B45309]"
+                            : "bg-[#DCFCE7] border-[#86EFAC] text-[#16A34A]"
+                      }`}
+                    >
+                      <span
+                        className={`w-2 h-2 rounded-full ${
+                          busyness.level === "busy"
+                            ? "bg-[#DC2626]"
+                            : busyness.level === "moderate"
+                              ? "bg-[#D97706]"
+                              : "bg-[#16A34A]"
+                        }`}
+                      />
+                      <span>
+                        {busyness.level === "busy"
+                          ? t.busynessBusy
+                          : busyness.level === "moderate"
+                            ? t.busynessModerate
+                            : t.busynessQuiet}
+                      </span>
+                    </span>
+                  ) : null}
+                </div>
+
+                {isOnline && busyness ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setBusynessExpanded((prev) => !prev)}
+                      aria-expanded={busynessExpanded}
+                      className="w-full pt-2 border-t border-[#e3eae7] flex items-center justify-between text-[12px] font-bold text-[var(--gym-primary)] cursor-pointer"
+                    >
+                      <span>{t.busynessPeakHoursToggle}</span>
+                      <span className="material-symbols-outlined text-[18px]">
+                        {busynessExpanded ? "expand_less" : "expand_more"}
+                      </span>
+                    </button>
+
+                    {busynessExpanded ? (
+                      <div className="flex flex-col gap-2 pt-1">
+                        <p className="text-[11px] text-[#6c7a77]">
+                          {t.busynessPeakHoursHint}
+                        </p>
+                        {(() => {
+                          const maxAvg = Math.max(
+                            ...busyness.hourly_profile.map((h) => h.avg_count),
+                            0,
+                          );
+                          if (maxAvg <= 0) {
+                            return (
+                              <p className="text-[12px] text-[#6c7a77] bg-[var(--gym-tint)] rounded-xl px-3 py-3 text-center">
+                                {t.busynessNoHistory}
+                              </p>
+                            );
+                          }
+                          return (
+                            <div className="flex flex-col gap-1.5">
+                              <div className="h-24 flex items-end gap-1 pt-2 px-1">
+                                {busyness.hourly_profile.map((bucket) => {
+                                  const isNow =
+                                    bucket.hour === busyness.current_hour;
+                                  const heightPct = Math.max(
+                                    8,
+                                    Math.round(
+                                      (bucket.avg_count / maxAvg) * 100,
+                                    ),
+                                  );
+                                  return (
+                                    <div
+                                      key={bucket.hour}
+                                      title={`${formatBusynessHourLabel(bucket.hour, gym.clock_style, locale)}: ${bucket.avg_count}`}
+                                      className="flex-1 h-full flex flex-col justify-end items-center"
+                                    >
+                                      <div
+                                        className={`w-full rounded-t-md transition-all ${
+                                          isNow
+                                            ? "bg-[var(--gym-primary)]"
+                                            : "bg-[var(--gym-border)]"
+                                        }`}
+                                        style={{ height: `${heightPct}%` }}
+                                      />
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                              <div className="flex items-center justify-between text-[10px] font-bold text-[#6c7a77] px-0.5">
+                                {[6, 10, 14, 18, 22].map((hr) => (
+                                  <span
+                                    key={hr}
+                                    className={
+                                      hr === busyness.current_hour
+                                        ? "text-[var(--gym-primary)]"
+                                        : undefined
+                                    }
+                                  >
+                                    {formatBusynessHourLabel(
+                                      hr,
+                                      gym.clock_style,
+                                      locale,
+                                    )}
+                                  </span>
+                                ))}
+                              </div>
+                            </div>
+                          );
+                        })()}
+                      </div>
+                    ) : null}
+                  </>
+                ) : null}
+              </section>
+            ) : null}
 
             {/* Weekly Streak Card */}
             <section className="bg-white rounded-2xl border border-[#e3eae7] shadow-[0_1px_4px_rgba(15,23,42,0.05)] p-5 flex flex-col gap-3">

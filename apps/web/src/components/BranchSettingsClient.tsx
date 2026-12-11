@@ -2,7 +2,11 @@
 
 import { useState, type ChangeEvent, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { ETHIOPIAN_PHONE_REGEX } from "@gympass/shared";
+import {
+  DEFAULT_BUSY_THRESHOLD,
+  ETHIOPIAN_PHONE_REGEX,
+  MIN_BUSY_THRESHOLD,
+} from "@gympass/shared";
 import { createClient } from "@/lib/supabase/client";
 import type { GymRecord } from "@/lib/gym-types";
 import {
@@ -30,6 +34,9 @@ export function BranchSettingsClient({ gym }: BranchSettingsClientProps) {
   );
   const [duplicateWindowMins, setDuplicateWindowMins] = useState(
     String(gym.duplicate_scan_window_mins),
+  );
+  const [busyThreshold, setBusyThreshold] = useState(
+    String(gym.busy_threshold ?? DEFAULT_BUSY_THRESHOLD),
   );
   const [themePreset, setThemePreset] = useState<GymThemePresetId>(() =>
     normalizeThemePreset(gym.theme_preset),
@@ -111,6 +118,7 @@ export function BranchSettingsClient({ gym }: BranchSettingsClientProps) {
 
     const parsedExpiring = Number.parseInt(expiringDays, 10);
     const parsedDuplicate = Number.parseInt(duplicateWindowMins, 10);
+    const parsedBusyThreshold = Number.parseInt(busyThreshold, 10);
 
     if (!Number.isInteger(parsedExpiring) || parsedExpiring < 0) {
       setErrorMsg("Expiring warning days must be 0 or greater.");
@@ -118,6 +126,15 @@ export function BranchSettingsClient({ gym }: BranchSettingsClientProps) {
     }
     if (!Number.isInteger(parsedDuplicate) || parsedDuplicate <= 0) {
       setErrorMsg("Duplicate scan window must be greater than 0 minutes.");
+      return;
+    }
+    if (
+      !Number.isInteger(parsedBusyThreshold) ||
+      parsedBusyThreshold < MIN_BUSY_THRESHOLD
+    ) {
+      setErrorMsg(
+        `Busy capacity threshold must be at least ${MIN_BUSY_THRESHOLD}.`,
+      );
       return;
     }
 
@@ -140,6 +157,7 @@ export function BranchSettingsClient({ gym }: BranchSettingsClientProps) {
         p_theme_preset: themePreset,
         p_primary_color: normalizedHex,
         p_apply_theme_to_dashboard: applyToDashboard,
+        p_busy_threshold: parsedBusyThreshold,
       });
 
       if (error) {
@@ -274,6 +292,30 @@ export function BranchSettingsClient({ gym }: BranchSettingsClientProps) {
                 />
                 <span className="text-[11px] text-on-surface-variant">
                   Rescans inside this window show already checked in.
+                </span>
+              </div>
+
+              <div className="flex flex-col gap-1.5 sm:col-span-2">
+                <label
+                  htmlFor="busy-threshold"
+                  className="text-[12px] font-semibold uppercase tracking-wider text-on-surface-variant"
+                >
+                  Busy Capacity Threshold (90-Min Floor Count)
+                </label>
+                <input
+                  id="busy-threshold"
+                  type="number"
+                  min={MIN_BUSY_THRESHOLD}
+                  step={1}
+                  required
+                  value={busyThreshold}
+                  onChange={(e) => setBusyThreshold(e.target.value)}
+                  className="w-full sm:max-w-xs h-[50px] px-4 rounded-xl bg-surface-container-low text-on-surface font-semibold text-[15px] border border-outline-variant/50 focus:outline-none focus:border-primary"
+                />
+                <span className="text-[11px] text-on-surface-variant">
+                  Used on the Member Pass to show Quiet (&lt;40%), Moderate
+                  (40–79%), and Busy (&ge;80%) floor traffic. Minimum{" "}
+                  {MIN_BUSY_THRESHOLD}.
                 </span>
               </div>
             </div>

@@ -6,6 +6,7 @@ import {
   calculateMembershipStatus,
   getEffectiveEndDate,
   todayInGymTz,
+  type GymBusynessSnapshot,
   type MembershipInterval,
 } from "@gympass/shared";
 import { createClient } from "@/lib/supabase/server";
@@ -199,27 +200,39 @@ export default async function MemberGymPage({ params }: PageProps) {
     );
   }
 
-  const [{ data: membershipRows }, { data: checkInRows }, signedPhoto] =
-    await Promise.all([
-      supabase
-        .from("memberships")
-        .select("end_date, status, plan:plans(name)")
-        .eq("gym_id", gym.id)
-        .eq("member_id", memberRow.id)
-        .order("end_date", { ascending: false }),
-      supabase
-        .from("check_ins")
-        .select("id, checked_in_at, outcome, status_at_scan, override_reason")
-        .eq("gym_id", gym.id)
-        .eq("member_id", memberRow.id)
-        .eq("status", "valid")
-        .in("outcome", ["admitted", "override", "denied"])
-        .order("checked_in_at", { ascending: false })
-        .limit(365),
-      supabase.storage
-        .from("member-photos")
-        .createSignedUrl(memberRow.photo_path, 3600),
-    ]);
+  const [
+    { data: membershipRows },
+    { data: checkInRows },
+    signedPhoto,
+    busynessResult,
+  ] = await Promise.all([
+    supabase
+      .from("memberships")
+      .select("end_date, status, plan:plans(name)")
+      .eq("gym_id", gym.id)
+      .eq("member_id", memberRow.id)
+      .order("end_date", { ascending: false }),
+    supabase
+      .from("check_ins")
+      .select("id, checked_in_at, outcome, status_at_scan, override_reason")
+      .eq("gym_id", gym.id)
+      .eq("member_id", memberRow.id)
+      .eq("status", "valid")
+      .in("outcome", ["admitted", "override", "denied"])
+      .order("checked_in_at", { ascending: false })
+      .limit(365),
+    supabase.storage
+      .from("member-photos")
+      .createSignedUrl(memberRow.photo_path, 3600),
+    supabase.rpc("get_gym_busyness", { p_gym_id: gym.id }),
+  ]);
+
+  const busyness: GymBusynessSnapshot | null =
+    !busynessResult.error &&
+    busynessResult.data &&
+    typeof busynessResult.data === "object"
+      ? (busynessResult.data as GymBusynessSnapshot)
+      : null;
 
   const timezone = gymSettings?.timezone || "Africa/Addis_Ababa";
   const todayIso = todayInGymTz(timezone);
@@ -289,6 +302,7 @@ export default async function MemberGymPage({ params }: PageProps) {
         is_last_day: statusResult.isLastDay,
       }}
       streak={streak}
+      busyness={busyness}
       checkIns={(checkInRows ?? []).map((r) => ({
         id: r.id as string,
         checked_in_at: r.checked_in_at as string,

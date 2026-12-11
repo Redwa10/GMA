@@ -45,6 +45,7 @@ export async function getGymContext(): Promise<GymContextData> {
         clock_style,
         expiring_threshold_days,
         duplicate_scan_window_mins,
+        busy_threshold,
         opening_hours,
         support_phone,
         logo_url,
