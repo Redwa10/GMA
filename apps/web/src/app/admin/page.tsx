@@ -1,5 +1,6 @@
+import Link from "next/link";
 import type { Metadata } from "next";
-import { notFound, redirect } from "next/navigation";
+import { redirect } from "next/navigation";
 import { todayInGymTz, toEthiopian, type SettlementStatus } from "@gympass/shared";
 import { createClient } from "@/lib/supabase/server";
 import {
@@ -8,6 +9,7 @@ import {
   type AdminGymOverviewRow,
 } from "@/components/PlatformAdminClient";
 import type { PlatformPassBillingRow } from "@/components/AdminPassBillingSection";
+import { SignOutButton } from "@/components/SignOutButton";
 
 export const dynamic = "force-dynamic";
 
@@ -33,21 +35,81 @@ export default async function PlatformAdminPage() {
     "check_is_platform_admin",
   );
 
+  let directAdminError: string | null = null;
   if (!adminCheckError && rpcAdmin === true) {
     isPlatformAdmin = true;
   } else {
-    const { data: directAdmin } = await supabase
+    const { data: directAdmin, error: directErr } = await supabase
       .from("platform_admins")
       .select("user_id")
       .eq("user_id", user.id)
       .maybeSingle();
+    if (directErr) {
+      directAdminError = directErr.message;
+    }
     if (directAdmin?.user_id === user.id) {
       isPlatformAdmin = true;
     }
   }
 
   if (!isPlatformAdmin) {
-    notFound();
+    return (
+      <main className="min-h-screen bg-surface text-on-surface flex flex-col justify-center px-4 py-10">
+        <div className="w-full max-w-md mx-auto bg-surface-container-lowest rounded-2xl border border-outline-variant/40 shadow-sm p-6 sm:p-8 flex flex-col gap-5">
+          <div className="w-12 h-12 rounded-xl bg-[#FEE2E2] text-[#DC2626] flex items-center justify-center mx-auto">
+            <span className="material-symbols-outlined text-[24px]">
+              admin_panel_settings
+            </span>
+          </div>
+          <div className="text-center flex flex-col gap-1.5">
+            <h1 className="text-[20px] font-extrabold text-on-surface">
+              Platform Admin Access Required
+            </h1>
+            <p className="text-[13px] text-on-surface-variant leading-relaxed">
+              Your current signed-in session is not registered in{" "}
+              <code className="font-mono text-[12px]">public.platform_admins</code>.
+              If you recently tested the Member PWA in this browser, sign out and
+              sign back in with your platform admin phone number.
+            </p>
+          </div>
+
+          <div className="rounded-xl bg-surface-container-low border border-outline-variant/40 p-3.5 text-[12px] flex flex-col gap-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-bold text-on-surface-variant">Signed-in phone</span>
+              <span className="font-mono font-bold text-on-surface">
+                {user.phone || user.email || "—"}
+              </span>
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-bold text-on-surface-variant">Session User ID</span>
+              <span className="font-mono text-[11px] text-on-surface break-all text-right">
+                {user.id}
+              </span>
+            </div>
+            {adminCheckError ? (
+              <div className="pt-1 border-t border-outline-variant/30 text-[#DC2626] font-mono text-[11px]">
+                RPC error: {adminCheckError.message}
+              </div>
+            ) : null}
+            {directAdminError ? (
+              <div className="pt-1 border-t border-outline-variant/30 text-[#DC2626] font-mono text-[11px]">
+                Query error: {directAdminError}
+              </div>
+            ) : null}
+          </div>
+
+          <div className="flex flex-col gap-2.5">
+            <SignOutButton />
+            <Link
+              href="/"
+              className="h-11 rounded-xl bg-surface-container-low hover:bg-surface-container-high text-on-surface font-bold text-[14px] flex items-center justify-center"
+            >
+              Back to Dashboard
+            </Link>
+          </div>
+        </div>
+      </main>
+    );
   }
 
   const todayIso = todayInGymTz("Africa/Addis_Ababa");
