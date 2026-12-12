@@ -2,9 +2,12 @@ import { describe, expect, it } from "vitest";
 import {
   BILLING_MONTH_12_INCLUDES_PAGUME,
   DEFAULT_BILLING_RATE_BIRR,
+  DEFAULT_PASS_FEE_ETB,
   billingPeriodRange,
   calculateBillingSummary,
   doesMembershipOverlapPeriod,
+  formatEtb,
+  summarizeMonthlyBilling,
 } from "./billing.js";
 
 describe("billing helpers", () => {
@@ -97,5 +100,37 @@ describe("billing helpers", () => {
       ],
     });
     expect(fractional).toEqual({ memberCount: 3, rateBirr: 100.1, amountBirr: 300.3 });
+  });
+
+  it("summarizes F27 monthly pass billing events (100 ETB/pass, complimentary & voided exclusions)", () => {
+    expect(DEFAULT_PASS_FEE_ETB).toBe(100);
+
+    expect(summarizeMonthlyBilling([])).toEqual({
+      billablePasses: 0,
+      complimentaryPasses: 0,
+      voidedPasses: 0,
+      totalPasses: 0,
+      totalDueEtb: 0,
+    });
+
+    const summary = summarizeMonthlyBilling([
+      { event_type: "complimentary", unit_fee_etb: 0 },
+      { event_type: "activation", unit_fee_etb: 100 },
+      { event_type: "renewal", unit_fee_etb: 100 },
+      { event_type: "activation", unit_fee_etb: 125.5 },
+      { event_type: "activation", unit_fee_etb: 100, is_voided: true },
+    ]);
+
+    expect(summary).toEqual({
+      billablePasses: 3,
+      complimentaryPasses: 1,
+      voidedPasses: 1,
+      totalPasses: 4,
+      totalDueEtb: 325.5,
+    });
+
+    expect(formatEtb(0)).toBe("0.00 ETB");
+    expect(formatEtb(1200)).toBe("1,200.00 ETB");
+    expect(formatEtb(325.5)).toBe("325.50 ETB");
   });
 });

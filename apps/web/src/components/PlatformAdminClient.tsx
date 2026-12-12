@@ -9,6 +9,10 @@ import {
 } from "@gympass/shared";
 import { createClient } from "@/lib/supabase/client";
 import { SignOutButton } from "@/components/SignOutButton";
+import {
+  AdminPassBillingSection,
+  type PlatformPassBillingRow,
+} from "@/components/AdminPassBillingSection";
 
 export interface AdminGymOverviewRow {
   id: string;
@@ -45,6 +49,9 @@ export interface AdminBillingPeriodRow {
 interface PlatformAdminClientProps {
   gyms: AdminGymOverviewRow[];
   billingPeriods: AdminBillingPeriodRow[];
+  passBillingRows: PlatformPassBillingRow[];
+  defaultPeriodYm: string;
+  loadWarnings?: string[];
   minScannerVersion: string;
   configUpdatedAt: string | null;
   defaultEthYear: number;
@@ -68,6 +75,9 @@ function getMonthLabel(m: number): string {
 export function PlatformAdminClient({
   gyms,
   billingPeriods,
+  passBillingRows,
+  defaultPeriodYm,
+  loadWarnings = [],
   minScannerVersion,
   configUpdatedAt,
   defaultEthYear,
@@ -313,6 +323,25 @@ export function PlatformAdminClient({
       </header>
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 flex flex-col gap-6">
+        {loadWarnings.length > 0 ? (
+          <div className="rounded-xl bg-[#FEF3C7] border border-[#FCD34D] px-4 py-3 text-[13px] text-[#92400E] flex flex-col gap-1">
+            <p className="font-extrabold">
+              Some admin queries returned warnings:
+            </p>
+            <ul className="list-disc pl-5 space-y-0.5">
+              {loadWarnings.map((w) => (
+                <li key={w}>{w}</li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+
+        {/* F27: B2B2C Monthly Pass Billing & Settlements (100 ETB/Member) */}
+        <AdminPassBillingSection
+          initialRows={passBillingRows}
+          defaultPeriodYm={defaultPeriodYm}
+        />
+
         {/* Top Row: Create Gym + App Config */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           <form

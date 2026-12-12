@@ -13,6 +13,7 @@ import {
   type BillingPeriodSnapshot,
   type BillingPreviewData,
 } from "@/components/BillingReportClient";
+import type { OwnerPassStatementData } from "@/components/OwnerPassStatementCard";
 
 interface BillingPageProps {
   searchParams: Promise<{ year?: string; month?: string }>;
@@ -52,31 +53,38 @@ export default async function BillingPage({ searchParams }: BillingPageProps) {
   const utcWindowEnd = `${addDays(range.periodEnd, 1)}T23:59:59.999Z`;
   const supabase = await createClient();
 
-  const [previewResult, historyResult, paymentsResult] = await Promise.all([
-    supabase.rpc("get_billing_preview", {
-      p_gym_id: gymId,
-      p_eth_year: selectedEthYear,
-      p_eth_month: selectedEthMonth,
-    }),
-    supabase
-      .from("billing_periods")
-      .select(
-        "id, eth_year, eth_month, period_start, period_end, member_count, rate_birr, amount_birr, status, finalized_at",
-      )
-      .eq("gym_id", gymId)
-      .order("eth_year", { ascending: false })
-      .order("eth_month", { ascending: false }),
-    supabase
-      .from("payments")
-      .select(
-        "id, amount_birr, expected_amount_birr, payment_method, recorded_at, member:members(full_name, member_code), membership:memberships(plan:plans(name))",
-      )
-      .eq("gym_id", gymId)
-      .eq("status", "valid")
-      .gte("recorded_at", utcWindowStart)
-      .lte("recorded_at", utcWindowEnd)
-      .order("recorded_at", { ascending: false }),
-  ]);
+  const defaultPeriodYm = todayIso.slice(0, 7);
+
+  const [previewResult, historyResult, paymentsResult, passStatementResult] =
+    await Promise.all([
+      supabase.rpc("get_billing_preview", {
+        p_gym_id: gymId,
+        p_eth_year: selectedEthYear,
+        p_eth_month: selectedEthMonth,
+      }),
+      supabase
+        .from("billing_periods")
+        .select(
+          "id, eth_year, eth_month, period_start, period_end, member_count, rate_birr, amount_birr, status, finalized_at",
+        )
+        .eq("gym_id", gymId)
+        .order("eth_year", { ascending: false })
+        .order("eth_month", { ascending: false }),
+      supabase
+        .from("payments")
+        .select(
+          "id, amount_birr, expected_amount_birr, payment_method, recorded_at, member:members(full_name, member_code), membership:memberships(plan:plans(name))",
+        )
+        .eq("gym_id", gymId)
+        .eq("status", "valid")
+        .gte("recorded_at", utcWindowStart)
+        .lte("recorded_at", utcWindowEnd)
+        .order("recorded_at", { ascending: false }),
+      supabase.rpc("get_gym_billing_statement", {
+        p_gym_id: gymId,
+        p_billing_period_ym: defaultPeriodYm,
+      }),
+    ]);
 
   if (previewResult.error) {
     throw new Error(
@@ -196,13 +204,23 @@ export default async function BillingPage({ searchParams }: BillingPageProps) {
     });
   }
 
+  const passStatement: OwnerPassStatementData | null =
+    !passStatementResult.error &&
+    passStatementResult.data &&
+    typeof passStatementResult.data === "object"
+      ? (passStatementResult.data as OwnerPassStatementData)
+      : null;
+
   return (
     <BillingReportClient
+      gymId={gymId}
       gymName={gym.name}
       gymSlug={gym.slug}
       timezone={timezone}
       clockStyle={gym.clock_style}
       currentEthYear={defaultEthYear}
+      defaultPeriodYm={defaultPeriodYm}
+      passStatement={passStatement}
       preview={preview}
       history={history}
       payments={periodPayments}

@@ -87,7 +87,17 @@ export default function LoginPage() {
         return;
       }
 
-      router.replace("/");
+      let nextPath = "/";
+      try {
+        const param = new URLSearchParams(window.location.search).get("next");
+        if (param && param.startsWith("/") && !param.startsWith("//")) {
+          nextPath = param;
+        }
+      } catch {
+        // Fallback to root dashboard
+      }
+
+      router.replace(nextPath);
       router.refresh();
     } catch {
       setErrorMsg("Verification failed. Check your code and try again.");

@@ -102,3 +102,72 @@ export function calculateBillingSummary(params: {
     amountBirr: Math.round(memberCount * rateBirr * 100) / 100,
   };
 }
+
+// ── F27: B2B2C Monthly Pass Billing & Settlement Ledger (100 ETB/Member) ────
+
+export const DEFAULT_PASS_FEE_ETB = 100 as const;
+
+export type PassBillingEventType = "activation" | "renewal" | "complimentary";
+export type SettlementStatus = "draft" | "invoiced" | "paid";
+
+export interface PassBillingEventInput {
+  event_type: PassBillingEventType;
+  unit_fee_etb: number;
+  is_voided?: boolean;
+}
+
+export interface MonthlyPassBillingSummary {
+  billablePasses: number;
+  complimentaryPasses: number;
+  voidedPasses: number;
+  totalPasses: number;
+  totalDueEtb: number;
+}
+
+/**
+ * Aggregate monthly pass billing events into billable passes, complimentary/grace passes,
+ * voided passes, and exact 2-decimal ETB total due.
+ */
+export function summarizeMonthlyBilling(
+  events: ReadonlyArray<PassBillingEventInput>,
+): MonthlyPassBillingSummary {
+  let billablePasses = 0;
+  let complimentaryPasses = 0;
+  let voidedPasses = 0;
+  let totalCents = 0;
+
+  for (const ev of events) {
+    if (ev.is_voided) {
+      voidedPasses += 1;
+      continue;
+    }
+    if (ev.event_type === "complimentary") {
+      complimentaryPasses += 1;
+      continue;
+    }
+    billablePasses += 1;
+    const fee = Number.isFinite(ev.unit_fee_etb) && ev.unit_fee_etb > 0
+      ? ev.unit_fee_etb
+      : 0;
+    totalCents += Math.round(fee * 100);
+  }
+
+  return {
+    billablePasses,
+    complimentaryPasses,
+    voidedPasses,
+    totalPasses: billablePasses + complimentaryPasses,
+    totalDueEtb: Math.round(totalCents) / 100,
+  };
+}
+
+/**
+ * Format an ETB amount cleanly with thousands separators and 2 decimal places (e.g. "1,200.00 ETB").
+ */
+export function formatEtb(amount: number): string {
+  const safe = Number.isFinite(amount) ? amount : 0;
+  return `${safe.toLocaleString("en-US", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })} ETB`;
+}

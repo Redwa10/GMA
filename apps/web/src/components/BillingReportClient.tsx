@@ -8,6 +8,10 @@ import {
   type ClockStyle,
 } from "@gympass/shared";
 import { formatEthiopianDate, getInitials } from "@/lib/ethiopian-format";
+import {
+  OwnerPassStatementCard,
+  type OwnerPassStatementData,
+} from "@/components/OwnerPassStatementCard";
 
 export interface BillingPreviewData {
   eth_year: number;
@@ -51,11 +55,14 @@ export interface BillingPaymentRow {
 }
 
 interface BillingReportClientProps {
+  gymId: string;
   gymName: string;
   gymSlug: string;
   timezone: string;
   clockStyle: ClockStyle;
   currentEthYear: number;
+  defaultPeriodYm: string;
+  passStatement: OwnerPassStatementData | null;
   preview: BillingPreviewData;
   history: BillingPeriodSnapshot[];
   payments: BillingPaymentRow[];
@@ -127,11 +134,14 @@ function SnapshotStatusBadge({
 }
 
 export function BillingReportClient({
+  gymId,
   gymName,
   gymSlug,
   timezone,
   clockStyle,
   currentEthYear,
+  defaultPeriodYm,
+  passStatement,
   preview,
   history,
   payments,
@@ -344,6 +354,13 @@ export function BillingReportClient({
           </button>
         </div>
       </div>
+
+      {/* F27: Read-Only Monthly Digital Pass Statement */}
+      <OwnerPassStatementCard
+        gymId={gymId}
+        initialStatement={passStatement}
+        defaultPeriodYm={defaultPeriodYm}
+      />
 
       {/* Ethiopian Month Selector Bar */}
       <div className="p-4 rounded-xl bg-surface-container-lowest shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-4">
