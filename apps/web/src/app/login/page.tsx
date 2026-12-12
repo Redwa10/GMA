@@ -76,7 +76,7 @@ export default function LoginPage() {
     setLoading(true);
     try {
       const supabase = createClient();
-      const { error } = await supabase.auth.verifyOtp({
+      const { data: verifyData, error } = await supabase.auth.verifyOtp({
         phone,
         token: code,
         type: "sms",
@@ -87,17 +87,49 @@ export default function LoginPage() {
         return;
       }
 
-      let nextPath = "/";
+      let nextPath: string | null = null;
       try {
         const param = new URLSearchParams(window.location.search).get("next");
         if (param && param.startsWith("/") && !param.startsWith("//")) {
           nextPath = param;
         }
       } catch {
-        // Fallback to root dashboard
+        // Ignore URL parsing errors
       }
 
-      router.replace(nextPath);
+      if (!nextPath) {
+        const userId =
+          verifyData?.user?.id ?? (await supabase.auth.getUser()).data.user?.id;
+
+        if (userId) {
+          const [rpcAdminRes, staffRes] = await Promise.all([
+            supabase.rpc("check_is_platform_admin"),
+            supabase
+              .from("gym_staff")
+              .select("id", { count: "exact", head: true })
+              .eq("user_id", userId)
+              .eq("is_active", true),
+          ]);
+
+          let isPlatformAdmin =
+            !rpcAdminRes.error && rpcAdminRes.data === true;
+          if (!isPlatformAdmin) {
+            const { data: directAdmin } = await supabase
+              .from("platform_admins")
+              .select("user_id")
+              .eq("user_id", userId)
+              .maybeSingle();
+            isPlatformAdmin = directAdmin?.user_id === userId;
+          }
+
+          const hasActiveStaff = (staffRes.count ?? 0) > 0;
+          if (isPlatformAdmin && !hasActiveStaff) {
+            nextPath = "/admin";
+          }
+        }
+      }
+
+      router.replace(nextPath ?? "/");
       router.refresh();
     } catch {
       setErrorMsg("Verification failed. Check your code and try again.");

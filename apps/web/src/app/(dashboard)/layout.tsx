@@ -1,7 +1,9 @@
 import type { ReactNode } from "react";
+import Link from "next/link";
 import type { Viewport } from "next";
 import { todayInGymTz } from "@gympass/shared";
 import { getGymContext } from "@/lib/gym-context";
+import { createClient } from "@/lib/supabase/server";
 import {
   buildGymThemeStyle,
   DEFAULT_GYM_PRIMARY_COLOR,
@@ -29,9 +31,27 @@ export default async function DashboardLayout({
 }: {
   children: ReactNode;
 }) {
-  const { memberships, activeMembership } = await getGymContext();
+  const { userId, memberships, activeMembership } = await getGymContext();
 
   if (!activeMembership) {
+    const supabase = await createClient();
+    let isPlatformAdmin = false;
+    const { data: rpcAdmin, error: rpcAdminError } = await supabase.rpc(
+      "check_is_platform_admin",
+    );
+    if (!rpcAdminError && rpcAdmin === true) {
+      isPlatformAdmin = true;
+    } else {
+      const { data: directAdmin } = await supabase
+        .from("platform_admins")
+        .select("user_id")
+        .eq("user_id", userId)
+        .maybeSingle();
+      if (directAdmin?.user_id === userId) {
+        isPlatformAdmin = true;
+      }
+    }
+
     return (
       <div className="min-h-screen bg-surface text-on-surface flex items-center justify-center p-6">
         <div className="max-w-md w-full bg-surface-container-lowest rounded-xl shadow-[0_1px_8px_rgba(0,0,0,0.04)] p-6 flex flex-col gap-4">
@@ -55,6 +75,17 @@ export default async function DashboardLayout({
             assignment on any gym. Ask your gym owner to add your number or sign
             out.
           </p>
+          {isPlatformAdmin ? (
+            <Link
+              href="/admin"
+              className="w-full h-11 rounded-xl bg-primary hover:bg-primary-container text-on-primary font-bold text-[14px] flex items-center justify-center gap-2 transition-colors"
+            >
+              <span className="material-symbols-outlined text-[18px]">
+                admin_panel_settings
+              </span>
+              <span>Go to Platform Admin (/admin)</span>
+            </Link>
+          ) : null}
           <SignOutButton />
         </div>
       </div>
