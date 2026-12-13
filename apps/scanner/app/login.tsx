@@ -186,7 +186,9 @@ export default function LoginScreen() {
             }}
           >
             <Pressable
-              onPress={() => void Linking.openURL(`${getWebBaseUrl()}/privacy`)}
+              onPress={() =>
+                void Linking.openURL(`${getWebBaseUrl()}${skin.privacyPath}`)
+              }
             >
               <Text
                 style={{
@@ -195,12 +197,14 @@ export default function LoginScreen() {
                   color: colors.primary,
                 }}
               >
-                Privacy Policy
+                {skin.privacyTitle}
               </Text>
             </Pressable>
             <Text style={{ fontSize: 13, color: colors.outline }}>·</Text>
             <Pressable
-              onPress={() => void Linking.openURL(`${getWebBaseUrl()}/terms`)}
+              onPress={() =>
+                void Linking.openURL(`${getWebBaseUrl()}${skin.termsPath}`)
+              }
             >
               <Text
                 style={{
@@ -209,7 +213,7 @@ export default function LoginScreen() {
                   color: colors.primary,
                 }}
               >
-                Terms &amp; Conditions
+                {skin.termsTitle}
               </Text>
             </Pressable>
           </View>

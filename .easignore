@@ -1,0 +1,30 @@
+# Monorepo .easignore — keeps EAS uploads tiny by shipping only apps/scanner,
+# packages/shared, and root pnpm workspace configs.
+
+# Dependencies & VCS
+**/node_modules/
+.git/
+
+# Unrelated workspaces, docs, database migrations & raw media
+apps/web/
+supabase/
+docs/
+raw-exercises/
+
+# Tooling & build caches
+.turbo/
+**/.turbo/
+.next/
+**/.next/
+.vercel/
+.vscode/
+
+# Expo / native local build artifacts
+apps/scanner/.expo/
+apps/scanner/android/
+apps/scanner/ios/
+apps/scanner/build/
+*.log
+*.apk
+*.aab
+*.ipa

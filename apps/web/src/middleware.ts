@@ -17,6 +17,8 @@ const SUBDOMAIN_PASSTHROUGH_PREFIXES = [
   "/manifest.webmanifest",
   "/privacy",
   "/terms",
+  "/studyhub-privacy",
+  "/studyhub-terms",
   "/sitemap.xml",
   "/robots.txt",
 ];
@@ -82,6 +84,6 @@ export async function middleware(request: NextRequest) {
 
 export const config = {
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|privacy|terms|sitemap\\.xml|robots\\.txt|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
+    "/((?!_next/static|_next/image|favicon.ico|privacy|terms|studyhub-privacy|studyhub-terms|sitemap\\.xml|robots\\.txt|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
   ],
 };

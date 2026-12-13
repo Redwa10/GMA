@@ -32,5 +32,11 @@ describe("scanner white-label skin", () => {
     expect(SKIN_COPY.study_hub.validStatus).toBe("Access Granted");
     expect(SKIN_COPY.study_hub.expiredStatus).toBe("Pass Expired");
     expect(SKIN_COPY.study_hub.todayCountLabel).toBe("Today's Entries");
+    expect(SKIN_COPY.study_hub.privacyPath).toBe("/studyhub-privacy");
+    expect(SKIN_COPY.study_hub.termsPath).toBe("/studyhub-terms");
+    expect(SKIN_COPY.study_hub.privacyBody.toLowerCase()).not.toContain("gym");
+    expect(SKIN_COPY.study_hub.termsBody.toLowerCase()).not.toContain("gym");
+    expect(SKIN_COPY.gym.privacyPath).toBe("/privacy");
+    expect(SKIN_COPY.gym.termsPath).toBe("/terms");
   });
 });

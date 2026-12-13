@@ -22,6 +22,8 @@ export default function robots(): MetadataRoute.Robots {
           "/billing",
           "/import",
           "/admin",
+          "/studyhub-privacy",
+          "/studyhub-terms",
         ],
       },
     ],

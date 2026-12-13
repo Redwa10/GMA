@@ -20,6 +20,8 @@ export const RESERVED_GYM_SLUGS = new Set<string>([
   "settings",
   "sitemap.xml",
   "staff",
+  "studyhub-privacy",
+  "studyhub-terms",
   "sw.js",
   "terms",
   "www",

@@ -58,6 +58,15 @@ export interface SkinCopy {
   refreshNeedsInternet: string;
   cacheRefreshed: string;
   syncedSummary: (total: number, flushed: number) => string;
+  // Legal copy & URLs
+  privacyTitle: string;
+  privacyBody: string;
+  privacyPath: string;
+  termsTitle: string;
+  termsBody: string;
+  termsPath: string;
+  supportEmail: string;
+  supportContactLabel: string;
 }
 
 export const SKIN_COPY: Record<AppSkin, SkinCopy> = {
@@ -123,6 +132,16 @@ export const SKIN_COPY: Record<AppSkin, SkinCopy> = {
     cacheRefreshed: "Member cache refreshed.",
     syncedSummary: (total, flushed) =>
       `Synced ${total} members. ${flushed} queued check-in(s) uploaded.`,
+    privacyTitle: "Privacy Policy",
+    privacyBody:
+      "GymLink Gate uses the camera strictly on-device to scan member QR check-in codes and records gym check-in timestamps, member names, Ethiopian phone numbers, and membership validity for authorized gyms. Zero third-party ad SDKs or cross-app tracking are used.",
+    privacyPath: "/privacy",
+    termsTitle: "Terms & Conditions",
+    termsBody:
+      "GymLink Gate is intended solely for authorized gym owners and front-desk staff to verify member QR passes, record off-app payments, and log gym check-ins accurately.",
+    termsPath: "/terms",
+    supportEmail: "support@gymlink.et",
+    supportContactLabel: "GymLink Support",
   },
   study_hub: {
     appName: "StudyHub Access",
@@ -189,6 +208,16 @@ export const SKIN_COPY: Record<AppSkin, SkinCopy> = {
     cacheRefreshed: "Pass holder cache refreshed.",
     syncedSummary: (total, flushed) =>
       `Synced ${total} pass holders. ${flushed} queued entry(s) uploaded.`,
+    privacyTitle: "Privacy Policy",
+    privacyBody:
+      "StudyHub Access uses the camera strictly on-device to scan QR access passes and records study-space entry timestamps, pass-holder names, phone numbers, and 30/90-day desk pass validity for private study spaces and co-working labs. Camera frames are never recorded or uploaded, and zero third-party ad or tracking SDKs are used.",
+    privacyPath: "/studyhub-privacy",
+    termsTitle: "Terms of Service",
+    termsBody:
+      "StudyHub Access is intended solely for authorized study-space staff and receptionists to issue desk passes, verify pass-holder QR codes, and log study-space entries accurately.",
+    termsPath: "/studyhub-terms",
+    supportEmail: "support@studyhubaccess.app",
+    supportContactLabel: "StudyHub Access Support",
   },
 };
 

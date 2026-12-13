@@ -171,16 +171,20 @@ export default function SettingsScreen() {
           <Text style={ui.label}>Legal</Text>
           <Pressable
             style={styles.row}
-            onPress={() => void Linking.openURL(`${getWebBaseUrl()}/privacy`)}
+            onPress={() =>
+              void Linking.openURL(`${getWebBaseUrl()}${skin.privacyPath}`)
+            }
           >
-            <Text style={styles.linkText}>Privacy Policy</Text>
+            <Text style={styles.linkText}>{skin.privacyTitle}</Text>
             <Text style={styles.rowValue}>→</Text>
           </Pressable>
           <Pressable
             style={[styles.row, { borderBottomWidth: 0 }]}
-            onPress={() => void Linking.openURL(`${getWebBaseUrl()}/terms`)}
+            onPress={() =>
+              void Linking.openURL(`${getWebBaseUrl()}${skin.termsPath}`)
+            }
           >
-            <Text style={styles.linkText}>Terms &amp; Conditions</Text>
+            <Text style={styles.linkText}>{skin.termsTitle}</Text>
             <Text style={styles.rowValue}>→</Text>
           </Pressable>
         </View>
