@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
@@ -16,7 +17,11 @@ export interface GymContextData {
   activeMembership: StaffMembership | null;
 }
 
-export async function getGymContext(): Promise<GymContextData> {
+/**
+ * Per-request memoized gym staff context (prevents duplicate auth.getUser() +
+ * gym_staff roundtrips across generateViewport, DashboardLayout, and child pages).
+ */
+export const getGymContext = cache(async (): Promise<GymContextData> => {
   const supabase = await createClient();
 
   const {
@@ -93,4 +98,4 @@ export async function getGymContext(): Promise<GymContextData> {
     memberships,
     activeMembership,
   };
-}
+});

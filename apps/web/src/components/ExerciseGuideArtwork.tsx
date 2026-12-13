@@ -85,6 +85,7 @@ export function ExerciseGuideArtwork({
           src={src}
           alt={exercise.name[locale]}
           loading="lazy"
+          decoding="async"
           onError={() => setHasError(true)}
           className="w-full h-full object-cover"
         />
@@ -161,6 +162,7 @@ export function ExerciseGuideArtwork({
         <img
           src={src}
           alt={exercise.name[locale]}
+          decoding="async"
           onError={() => setHasError(true)}
           className={`h-full object-cover transition-transform duration-300 ${imageTransformClass}`}
         />
@@ -188,7 +190,7 @@ export function ExerciseGuideArtwork({
                 setPlaying(false);
                 setFocus(item.key);
               }}
-              className={`h-8 px-2.5 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
+              className={`h-8 px-2.5 rounded-lg text-[11px] font-bold transition-all active:scale-[0.98] touch-manipulation cursor-pointer ${
                 focus === item.key
                   ? "bg-[var(--gym-primary)] text-[var(--gym-on-primary)]"
                   : "text-[#3c4947] hover:text-[#161d1c]"
@@ -203,7 +205,7 @@ export function ExerciseGuideArtwork({
           <button
             type="button"
             onClick={() => setPlaying((prev) => !prev)}
-            className="h-9 px-3 rounded-xl bg-white border border-[var(--gym-border)] text-[var(--gym-primary)] text-[11px] font-extrabold inline-flex items-center gap-1 cursor-pointer"
+            className="h-9 px-3 rounded-xl bg-white border border-[var(--gym-border)] text-[var(--gym-primary)] text-[11px] font-extrabold inline-flex items-center gap-1 transition-transform active:scale-[0.98] touch-manipulation cursor-pointer"
           >
             <span className="material-symbols-outlined text-[16px]">
               {playing ? "pause" : "play_arrow"}

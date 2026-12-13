@@ -1,7 +1,30 @@
-const CACHE_NAME = "gympass-web-shell-v4";
+const CACHE_NAME = "gympass-web-shell-v5";
 const SHELL_ASSETS = [
   "/icons/icon-192.png",
   "/icons/icon-512.png",
+];
+const EXERCISE_ASSETS = [
+  "/exercises/assisted-pull-up.webp",
+  "/exercises/barbell-back-squat.webp",
+  "/exercises/cable-face-pull.webp",
+  "/exercises/cable-tricep-pushdown.webp",
+  "/exercises/captains-chair-knee-raise.webp",
+  "/exercises/chest-press-machine.webp",
+  "/exercises/dumbbell-bicep-curl.webp",
+  "/exercises/dumbbell-lateral-raise.webp",
+  "/exercises/dumbbell-shoulder-press.webp",
+  "/exercises/flat-barbell-bench-press.webp",
+  "/exercises/forearm-plank.webp",
+  "/exercises/incline-dumbbell-press.webp",
+  "/exercises/kneeling-cable-crunch.webp",
+  "/exercises/lat-pulldown.webp",
+  "/exercises/leg-press.webp",
+  "/exercises/overhead-cable-tricep-extension.webp",
+  "/exercises/pec-deck-fly.webp",
+  "/exercises/romanian-deadlift.webp",
+  "/exercises/seated-cable-row.webp",
+  "/exercises/seated-leg-curl.webp",
+  "/exercises/single-arm-dumbbell-row.webp",
 ];
 const IS_LOCAL_DEV =
   self.location.hostname === "localhost" ||
@@ -17,7 +40,19 @@ function isOfflineNavigablePath(pathname) {
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(SHELL_ASSETS)),
+    caches.open(CACHE_NAME).then(async (cache) => {
+      await cache.addAll(SHELL_ASSETS);
+      // Precache all 21 exercise diagrams (~281 KB total) without letting a single flaky request abort install
+      await Promise.allSettled(
+        EXERCISE_ASSETS.map((url) =>
+          fetch(url, { cache: "no-cache" }).then((res) => {
+            if (res.ok) {
+              return cache.put(url, res);
+            }
+          }),
+        ),
+      );
+    }),
   );
   self.skipWaiting();
 });
@@ -83,10 +118,11 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Cache-first for content-hashed production Next.js assets and default fallback icons
+  // Cache-first for content-hashed production Next.js assets, default icons, and exercise .webp diagrams
   if (
     url.pathname.startsWith("/_next/static/") ||
-    url.pathname.startsWith("/icons/")
+    url.pathname.startsWith("/icons/") ||
+    url.pathname.startsWith("/exercises/")
   ) {
     event.respondWith(
       caches.match(req).then((cached) => {

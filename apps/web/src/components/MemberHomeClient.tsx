@@ -6,9 +6,11 @@ import { useRouter } from "next/navigation";
 import { QRCodeCanvas } from "qrcode.react";
 import {
   calculateMembershipStatus,
+  EXERCISE_GUIDE_CATALOG,
   findQuietestWindow,
   formatBusynessHourLabel,
   formatTime,
+  getExerciseImageSrc,
   todayInGymTz,
   type ClockStyle,
   type GymBusynessSnapshot,
@@ -191,6 +193,39 @@ export function MemberHomeClient({
   useEffect(() => {
     setPhotoLoadFailed(false);
   }, [member.photo_url]);
+
+  // Warm browser + SW cache for all 21 exercise .webp diagrams (~281 KB total) during idle time
+  useEffect(() => {
+    if (!isOnline || typeof window === "undefined") return;
+    let cancelled = false;
+    const warmImages = () => {
+      if (cancelled) return;
+      for (const ex of EXERCISE_GUIDE_CATALOG) {
+        const img = new window.Image();
+        img.decoding = "async";
+        img.src = getExerciseImageSrc(ex.id);
+      }
+    };
+
+    const win = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+
+    if (typeof win.requestIdleCallback === "function") {
+      const idleId = win.requestIdleCallback(warmImages, { timeout: 2500 });
+      return () => {
+        cancelled = true;
+        win.cancelIdleCallback?.(idleId);
+      };
+    }
+
+    const timerId = window.setTimeout(warmImages, 1200);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timerId);
+    };
+  }, [isOnline]);
 
   // Persist lightweight member pass snapshot to localStorage when online
   useEffect(() => {
@@ -595,7 +630,8 @@ export function MemberHomeClient({
             {totalGyms > 1 ? (
               <Link
                 href="/m"
-                className="min-h-[40px] px-3 rounded-xl bg-[var(--gym-tint)] hover:opacity-90 text-[var(--gym-primary)] text-[12px] font-bold inline-flex items-center gap-1"
+                prefetch={true}
+                className="min-h-[40px] px-3 rounded-xl bg-[var(--gym-tint)] hover:opacity-90 active:scale-[0.98] touch-manipulation text-[var(--gym-primary)] text-[12px] font-bold inline-flex items-center gap-1 transition-transform"
               >
                 <span className="material-symbols-outlined text-[16px]">
                   swap_horiz
@@ -1338,8 +1374,9 @@ export function MemberHomeClient({
               <button
                 key={item.key}
                 type="button"
+                onPointerDown={() => setActiveTab(item.key)}
                 onClick={() => setActiveTab(item.key)}
-                className={`min-h-[48px] px-0.5 rounded-xl flex flex-col items-center justify-center gap-0.5 transition-colors ${
+                className={`min-h-[48px] px-0.5 rounded-xl flex flex-col items-center justify-center gap-0.5 transition-all active:scale-[0.98] touch-manipulation ${
                   active
                     ? "bg-[var(--gym-tint)] text-[var(--gym-primary)]"
                     : "text-[#6c7a77] hover:text-[#161d1c]"

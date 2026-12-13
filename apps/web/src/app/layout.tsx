@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { NavigationProgressBar } from "@/components/NavigationProgressBar";
 import { PwaRegistrar } from "@/components/PwaRegistrar";
 import "./globals.css";
 
@@ -47,6 +48,7 @@ export default function RootLayout({
         />
       </head>
       <body className="bg-surface text-on-surface font-sans antialiased selection:bg-primary-fixed selection:text-on-primary-fixed">
+        <NavigationProgressBar />
         <PwaRegistrar />
         {children}
       </body>

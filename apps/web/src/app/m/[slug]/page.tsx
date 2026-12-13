@@ -1,3 +1,4 @@
+import { cache } from "react";
 import Link from "next/link";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
@@ -46,22 +47,35 @@ export async function generateViewport({
   };
 }
 
-async function getPublicGym(slug: string): Promise<PublicGymWithMeta | null> {
+const getPublicGym = cache(
+  async (slug: string): Promise<PublicGymWithMeta | null> => {
+    const supabase = await createClient();
+    const { data, error } = await supabase.rpc("get_public_gym_landing", {
+      p_slug: slug,
+    });
+    if (error || !Array.isArray(data) || data.length === 0) {
+      return null;
+    }
+    return data[0] as PublicGymWithMeta;
+  },
+);
+
+const getAuthenticatedUser = cache(async () => {
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc("get_public_gym_landing", {
-    p_slug: slug,
-  });
-  if (error || !Array.isArray(data) || data.length === 0) {
-    return null;
-  }
-  return data[0] as PublicGymWithMeta;
-}
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  return user;
+});
 
 export async function generateMetadata({
   params,
 }: PageProps): Promise<Metadata> {
   const { slug } = await params;
-  const gym = await getPublicGym(slug);
+  const [gym, user] = await Promise.all([
+    getPublicGym(slug),
+    getAuthenticatedUser(),
+  ]);
 
   if (!gym) {
     return {
@@ -69,11 +83,6 @@ export async function generateMetadata({
       robots: { index: false, follow: false },
     };
   }
-
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
 
   const headerStore = await headers();
   const host = headerStore.get("host");
@@ -114,20 +123,20 @@ export async function generateMetadata({
 
 export default async function MemberGymPage({ params }: PageProps) {
   const { slug } = await params;
-  const gym = await getPublicGym(slug);
+  const [gym, user] = await Promise.all([
+    getPublicGym(slug),
+    getAuthenticatedUser(),
+  ]);
 
   if (!gym) {
     notFound();
   }
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
   if (!user) {
     return <MemberOtpLoginClient gymBranding={gym} />;
   }
+
+  const supabase = await createClient();
 
   const [{ data: memberRow }, { count: totalGyms }, { data: gymSettings }] =
     await Promise.all([

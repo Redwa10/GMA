@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -72,6 +72,11 @@ export function AppShellClient({
   const router = useRouter();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [switchingGym, setSwitchingGym] = useState(false);
+  const [pendingHref, setPendingHref] = useState<string | null>(null);
+
+  useEffect(() => {
+    setPendingHref(null);
+  }, [pathname]);
 
   const visibleNav = NAV_ITEMS.filter(
     (item) => !item.ownerOnly || activeMembership.role === "owner",
@@ -173,22 +178,29 @@ export function AppShellClient({
           </p>
           <nav className="flex flex-col gap-1">
             {visibleNav.map((item) => {
-              const isActive =
+              const routeMatches =
                 item.href === "/"
                   ? pathname === "/"
                   : pathname === item.href ||
                     pathname.startsWith(`${item.href}/`);
+              const isActive =
+                pendingHref !== null ? pendingHref === item.href : routeMatches;
 
               return (
                 <Link
                   key={item.href}
                   href={item.href}
-                  onClick={() => setMobileOpen(false)}
+                  prefetch={true}
+                  onPointerDown={() => setPendingHref(item.href)}
+                  onClick={() => {
+                    setPendingHref(item.href);
+                    setMobileOpen(false);
+                  }}
                   aria-current={isActive ? "page" : undefined}
                   className={
                     isActive
-                      ? "flex items-center gap-2.5 px-4 py-2.5 rounded-xl bg-primary-container text-on-primary font-semibold text-[14px] shadow-sm transition-all"
-                      : "flex items-center gap-2.5 px-4 py-2.5 rounded-xl text-on-surface-variant font-semibold text-[14px] hover:bg-surface-container-high hover:text-on-surface transition-all"
+                      ? "flex items-center gap-2.5 px-4 py-2.5 rounded-xl bg-primary-container text-on-primary font-semibold text-[14px] shadow-sm transition-all active:scale-[0.98] touch-manipulation"
+                      : "flex items-center gap-2.5 px-4 py-2.5 rounded-xl text-on-surface-variant font-semibold text-[14px] hover:bg-surface-container-high hover:text-on-surface transition-all active:scale-[0.98] touch-manipulation"
                   }
                 >
                   <span className="material-symbols-outlined text-[20px]">
