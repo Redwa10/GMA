@@ -9,6 +9,7 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { skin } from "@/constants/skin";
 import {
   formatEthiopianDate,
   getInitials,
@@ -32,9 +33,9 @@ interface ScanResultOverlayProps {
 }
 
 const PALETTE = {
-  green: { bg: "#0f5132", badgeBg: "#dcfce7", badgeText: "#15803d", label: "ADMITTED" },
+  green: { bg: "#0f5132", badgeBg: "#dcfce7", badgeText: "#15803d", label: skin.validBadge },
   orange: { bg: "#92400e", badgeBg: "#fef3c7", badgeText: "#b45309", label: "EXPIRING SOON" },
-  red: { bg: "#991b1b", badgeBg: "#ffdad6", badgeText: "#ba1a1a", label: "EXPIRED" },
+  red: { bg: "#991b1b", badgeBg: "#ffdad6", badgeText: "#ba1a1a", label: skin.expiredBadge },
   blue: { bg: "#1e40af", badgeBg: "#dbeafe", badgeText: "#1d4ed8", label: "ALREADY CHECKED IN" },
   unknown: { bg: "#2b3231", badgeBg: "#e3eae7", badgeText: "#3c4947", label: "UNKNOWN CODE" },
 } as const;
@@ -89,10 +90,10 @@ export function ScanResultOverlay({
               {theme.label}
             </Text>
           </View>
-          <Text style={styles.name}>Member not found</Text>
+          <Text style={styles.name}>{skin.memberNotFound}</Text>
           <Text style={styles.meta}>
-            Code <Text style={styles.mono}>{result.rawCode || "—"}</Text> is not
-            in this gym&apos;s cache.
+            Code <Text style={styles.mono}>{result.rawCode || "—"}</Text>{" "}
+            {skin.notInOrgCache}
           </Text>
           <View style={styles.actions}>
             <Pressable style={styles.primaryBtn} onPress={onReset}>
@@ -116,8 +117,8 @@ export function ScanResultOverlay({
   if (result.kind === "green") {
     statusDetail =
       statusResult.daysLeft !== null
-        ? `${statusResult.daysLeft} days left`
-        : "Active";
+        ? `${skin.validStatus} · ${statusResult.daysLeft} days left`
+        : skin.validStatus;
   } else if (result.kind === "orange") {
     statusDetail = statusResult.isLastDay
       ? "Last day — Renew at the front desk"
@@ -125,8 +126,8 @@ export function ScanResultOverlay({
   } else if (result.kind === "red") {
     statusDetail =
       statusResult.daysLeft !== null
-        ? `Expired ${Math.abs(statusResult.daysLeft)}d ago — Renew at the front desk`
-        : "No valid membership — Renew at the front desk";
+        ? `${skin.expiredStatus} ${Math.abs(statusResult.daysLeft)}d ago — Renew at the front desk`
+        : skin.noValidPlanPrompt;
   } else if (result.kind === "blue") {
     statusDetail = `Already checked in at ${result.duplicateTimeLabel}`;
   }
@@ -263,9 +264,7 @@ export function ScanResultOverlay({
             keyboardShouldPersistTaps="handled"
           >
             <Text style={styles.modalTitle}>Allow once (Override)</Text>
-            <Text style={styles.meta}>
-              A reason is required and logged to the gym audit trail.
-            </Text>
+            <Text style={styles.meta}>{skin.overrideAuditHint}</Text>
 
             <View style={styles.presetsWrap}>
               {ALLOW_ONCE_PRESET_REASONS.map((preset) => {

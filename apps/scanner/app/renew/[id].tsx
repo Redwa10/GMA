@@ -13,6 +13,7 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { skin } from "@/constants/skin";
 import {
   PAYMENT_METHOD_OPTIONS,
   submitScannerRenewal,
@@ -158,7 +159,7 @@ export default function RenewMemberScreen() {
     return (
       <SafeAreaView style={ui.screen}>
         <View style={[ui.container, { justifyContent: "center" }]}>
-          <Text style={ui.title}>Member not found</Text>
+          <Text style={ui.title}>{skin.memberNotFound}</Text>
           <Pressable style={ui.primaryButton} onPress={() => router.back()}>
             <Text style={ui.primaryButtonText}>Go Back</Text>
           </Pressable>
@@ -207,7 +208,7 @@ export default function RenewMemberScreen() {
           </View>
         ) : (
           <View style={ui.card}>
-            <Text style={ui.label}>Select Plan</Text>
+            <Text style={ui.label}>{skin.planLabel}</Text>
             <View style={styles.planList}>
               {plans.map((plan) => {
                 const active = plan.id === selectedPlanId;
@@ -253,7 +254,7 @@ export default function RenewMemberScreen() {
 
             {previewDates ? (
               <View style={styles.previewBox}>
-                <Text style={ui.label}>Membership Period</Text>
+                <Text style={ui.label}>{skin.periodLabel}</Text>
                 <Text style={styles.previewText}>
                   {formatEthiopianDate(previewDates.startDate)} →{" "}
                   {formatEthiopianDate(previewDates.endDate)}
@@ -282,7 +283,7 @@ export default function RenewMemberScreen() {
 
             <Text style={ui.label}>Payment Method</Text>
             <Text style={[ui.body, { fontSize: 12 }]}>
-              Record how the gym received the payment
+              {skin.recordPaymentHint}
             </Text>
             <View style={styles.methodRow}>
               {PAYMENT_METHOD_OPTIONS.map((opt) => {

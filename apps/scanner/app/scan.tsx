@@ -15,6 +15,7 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { skin } from "@/constants/skin";
 import { ScanResultOverlay } from "@/components/ScanResultOverlay";
 import { UndoCheckInModal } from "@/components/UndoCheckInModal";
 import {
@@ -298,7 +299,7 @@ export default function ScanScreen() {
             {selectedGym.gymName}
           </Text>
           <Text style={styles.subText} numberOfLines={1}>
-            {memberCount} members cached ·{" "}
+            {skin.cachedMembersInline(memberCount)} ·{" "}
             {pendingCount > 0 ? `${pendingCount} queued` : "All synced"}
           </Text>
         </View>
@@ -354,9 +355,7 @@ export default function ScanScreen() {
         ) : !permission.granted ? (
           <View style={[styles.centered, { padding: 24, gap: 12 }]}>
             <Text style={styles.permTitle}>Camera access required</Text>
-            <Text style={styles.permBody}>
-              Allow camera access to scan member QR codes at the gate.
-            </Text>
+            <Text style={styles.permBody}>{skin.cameraPermissionBody}</Text>
             <Pressable
               style={[ui.primaryButton, { width: "100%" }]}
               onPress={() => void requestPermission()}
@@ -377,9 +376,7 @@ export default function ScanScreen() {
             />
             <View style={styles.reticleWrapper} pointerEvents="none">
               <View style={styles.reticle} />
-              <Text style={styles.reticleHint}>
-                Point camera at member QR code
-              </Text>
+              <Text style={styles.reticleHint}>{skin.scanHint}</Text>
             </View>
           </>
         )}
@@ -448,7 +445,7 @@ export default function ScanScreen() {
             style={styles.smallAction}
             onPress={() => router.push("/register")}
           >
-            <Text style={styles.smallActionText}>+ Register</Text>
+            <Text style={styles.smallActionText}>{skin.registerShort}</Text>
           </Pressable>
 
           <Pressable

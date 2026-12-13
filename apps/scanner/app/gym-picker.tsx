@@ -1,6 +1,7 @@
 import { useRouter } from "expo-router";
 import { FlatList, Pressable, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { skin } from "@/constants/skin";
 import { useSession } from "@/lib/session";
 import { colors, ui } from "@/lib/theme";
 
@@ -12,11 +13,9 @@ export default function GymPickerScreen() {
     <SafeAreaView style={ui.screen}>
       <View style={ui.container}>
         <View style={{ gap: 6 }}>
-          <Text style={ui.eyebrow}>Choose gym</Text>
-          <Text style={ui.title}>Which gym are you working at?</Text>
-          <Text style={ui.body}>
-            You are staff at {gyms.length} gyms. Each gym keeps its own member cache on this phone.
-          </Text>
+          <Text style={ui.eyebrow}>{skin.chooseOrgEyebrow}</Text>
+          <Text style={ui.title}>{skin.chooseOrgTitle}</Text>
+          <Text style={ui.body}>{skin.chooseOrgBody(gyms.length)}</Text>
         </View>
 
         <FlatList

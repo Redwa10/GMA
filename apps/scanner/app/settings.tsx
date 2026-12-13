@@ -10,6 +10,7 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { skin } from "@/constants/skin";
 import { getWebBaseUrl } from "@/lib/constants";
 import { countCachedMembers, countUnsyncedCheckIns, getGymDb } from "@/lib/db";
 import { flushCheckInQueue, getAppVersion } from "@/lib/queue";
@@ -59,9 +60,7 @@ export default function SettingsScreen() {
       }
       const syncRes = await runScannerSync(selectedGym.gymId);
       await loadInfo();
-      setStatusMsg(
-        `Synced ${syncRes.totalMembers} members. ${flushRes.flushed} queued check-in(s) uploaded.`,
-      );
+      setStatusMsg(skin.syncedSummary(syncRes.totalMembers, flushRes.flushed));
     } catch (err) {
       setErrorMsg(
         err instanceof Error ? err.message : "Refresh failed. Check internet.",
@@ -98,7 +97,7 @@ export default function SettingsScreen() {
             <Text style={styles.rowValue}>v{getAppVersion()}</Text>
           </View>
           <View style={styles.row}>
-            <Text style={styles.rowLabel}>Cached members</Text>
+            <Text style={styles.rowLabel}>{skin.cachedMembersLabel}</Text>
             <Text style={styles.rowValue}>{memberCount}</Text>
           </View>
           <View style={styles.row}>
@@ -154,7 +153,7 @@ export default function SettingsScreen() {
               router.replace("/gym-picker");
             }}
           >
-            <Text style={ui.secondaryButtonText}>Switch Gym</Text>
+            <Text style={ui.secondaryButtonText}>{skin.switchOrg}</Text>
           </Pressable>
         ) : null}
 
