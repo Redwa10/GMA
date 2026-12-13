@@ -12,6 +12,7 @@ export default function robots(): MetadataRoute.Robots {
         disallow: [
           "/api/",
           "/login",
+          "/dashboard",
           "/checkin",
           "/members",
           "/expiring",

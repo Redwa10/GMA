@@ -15,7 +15,7 @@ import {
   type TodayPaymentBreakdown,
 } from "@/components/LiveOverviewClient";
 
-export default async function DashboardHomePage() {
+export async function DashboardHomeServer() {
   const { activeMembership } = await getGymContext();
 
   if (!activeMembership) {

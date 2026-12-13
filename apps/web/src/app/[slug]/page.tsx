@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import type { Metadata, Viewport } from "next";
 import {
   isReservedGymSlug,
+  normalizeSocialHandle,
   type GymOperatingHours,
   type PublicGymLandingProfile,
   type PublicGymPlan,
@@ -108,20 +109,28 @@ export async function generateMetadata({
   const canonical = `${origin.replace(/\/+$/, "")}/${encodeURIComponent(gym.slug)}`;
 
   const title = gym.tagline
-    ? `${gym.name} — ${gym.tagline}`
-    : `${gym.name} — Membership & Digital Pass`;
+    ? `${gym.name} — ${gym.tagline} | Gym & Fitness in Adama`
+    : `${gym.name} — Gym & Fitness in Adama | Membership & Digital Pass`;
 
   const description =
     gym.description ||
     (gym.address_text
-      ? `${gym.name} in ${gym.address_text}. View membership packages, hours, and open your Digital QR Pass.`
-      : `View membership packages, facilities, hours, and open your Digital QR Pass at ${gym.name}.`);
+      ? `${gym.name} in ${gym.address_text}, Adama, Ethiopia. View ETB membership plans, facilities, hours, and open your Digital QR Pass.`
+      : `Train at ${gym.name} in Adama, Ethiopia. View ETB membership plans, facilities, hours, and open your Digital QR Pass.`);
 
   const ogImage = gym.hero_image_url || gym.logo_url || undefined;
 
   return {
     title,
     description,
+    keywords: [
+      gym.name,
+      `${gym.name} Adama`,
+      "Gym in Adama",
+      "Fitness Club Adama Ethiopia",
+      "Digital Gym Pass Ethiopia",
+      "GymLink",
+    ],
     alternates: { canonical },
     openGraph: {
       title,
@@ -149,5 +158,66 @@ export default async function PublicGymLandingPage({ params }: PageProps) {
     notFound();
   }
 
-  return <PublicGymLandingClient gym={gym} />;
+  const headerStore = await headers();
+  const host = headerStore.get("host");
+  const proto = headerStore.get("x-forwarded-proto") || "https";
+  const origin = host ? `${proto}://${host}` : getDefaultSiteOrigin();
+  const pageUrl = `${origin.replace(/\/+$/, "")}/${encodeURIComponent(gym.slug)}`;
+
+  const publicPhone = gym.phone_public || gym.support_phone;
+  const telegram = normalizeSocialHandle(gym.telegram_handle);
+  const tiktok = normalizeSocialHandle(gym.tiktok_handle);
+  const sameAs: string[] = [];
+  if (telegram) sameAs.push(`https://t.me/${telegram}`);
+  if (tiktok) sameAs.push(`https://www.tiktok.com/@${tiktok}`);
+
+  const jsonLd: Record<string, unknown> = {
+    "@context": "https://schema.org",
+    "@type": "ExerciseGym",
+    name: gym.name,
+    description:
+      gym.description ||
+      gym.tagline ||
+      `${gym.name} — Strength, fitness, and digital QR pass in Adama, Ethiopia.`,
+    url: pageUrl,
+    ...(gym.hero_image_url
+      ? { image: gym.hero_image_url }
+      : gym.logo_url
+        ? { image: gym.logo_url }
+        : {}),
+    ...(gym.logo_url ? { logo: gym.logo_url } : {}),
+    ...(publicPhone ? { telephone: publicPhone } : {}),
+    address: {
+      "@type": "PostalAddress",
+      addressLocality: "Adama",
+      addressCountry: "ET",
+      ...(gym.address_text ? { streetAddress: gym.address_text } : {}),
+    },
+    ...(gym.google_maps_url ? { hasMap: gym.google_maps_url } : {}),
+    ...(sameAs.length > 0 ? { sameAs } : {}),
+    ...(gym.plans.length > 0
+      ? {
+          makesOffer: gym.plans.map((p) => ({
+            "@type": "Offer",
+            name: `${p.name} (${p.duration_days} days)`,
+            price: Number(p.price_birr).toFixed(2),
+            priceCurrency: "ETB",
+            availability: "https://schema.org/InStock",
+            url: pageUrl,
+          })),
+        }
+      : {}),
+  };
+
+  return (
+    <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c"),
+        }}
+      />
+      <PublicGymLandingClient gym={gym} />
+    </>
+  );
 }
