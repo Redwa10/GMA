@@ -13,6 +13,10 @@ import {
   AdminPassBillingSection,
   type PlatformPassBillingRow,
 } from "@/components/AdminPassBillingSection";
+import {
+  PublicProfileEditorCard,
+  type PublicProfileEditorInitial,
+} from "@/components/PublicProfileEditorCard";
 
 export interface AdminGymOverviewRow {
   id: string;
@@ -122,6 +126,47 @@ export function PlatformAdminClient({
   const [savingConfig, setSavingConfig] = useState(false);
   const [configMsg, setConfigMsg] = useState<string | null>(null);
   const [configErr, setConfigErr] = useState<string | null>(null);
+
+  // Public landing page editor modal (F28)
+  const [editingLanding, setEditingLanding] =
+    useState<PublicProfileEditorInitial | null>(null);
+  const [loadingLandingId, setLoadingLandingId] = useState<string | null>(null);
+
+  async function handleOpenLandingEditor(g: AdminGymOverviewRow) {
+    setLoadingLandingId(g.id);
+    try {
+      const supabase = createClient();
+      const { data } = await supabase.rpc("get_public_gym_landing", {
+        p_slug: g.slug,
+      });
+      const row =
+        Array.isArray(data) && data.length > 0
+          ? (data[0] as Record<string, unknown>)
+          : null;
+      setEditingLanding({
+        gymId: g.id,
+        gymName: g.name,
+        gymSlug: g.slug,
+        tagline: (row?.tagline as string | null) ?? null,
+        description: (row?.description as string | null) ?? null,
+        address_text: (row?.address_text as string | null) ?? null,
+        google_maps_url: (row?.google_maps_url as string | null) ?? null,
+        phone_public: (row?.phone_public as string | null) ?? null,
+        telegram_handle: (row?.telegram_handle as string | null) ?? null,
+        tiktok_handle: (row?.tiktok_handle as string | null) ?? null,
+        operating_hours:
+          row?.operating_hours && typeof row.operating_hours === "object"
+            ? (row.operating_hours as PublicProfileEditorInitial["operating_hours"])
+            : null,
+        amenities: Array.isArray(row?.amenities)
+          ? row.amenities.filter((a): a is string => typeof a === "string")
+          : [],
+        hero_image_url: (row?.hero_image_url as string | null) ?? null,
+      });
+    } finally {
+      setLoadingLandingId(null);
+    }
+  }
 
   const gymNameById = useMemo(() => {
     const map = new Map<string, string>();
@@ -578,12 +623,32 @@ export function PlatformAdminClient({
                   <tr key={g.id} className="hover:bg-surface-container-low/50">
                     <td className="py-3.5 px-4">
                       <span className="font-bold block">{g.name}</span>
-                      <Link
-                        href={`/m/${g.slug}`}
-                        className="text-[11px] font-mono text-primary hover:underline"
-                      >
-                        /m/{g.slug}
-                      </Link>
+                      <div className="flex items-center gap-2 flex-wrap mt-0.5">
+                        <Link
+                          href={`/${g.slug}`}
+                          target="_blank"
+                          className="text-[11px] font-mono text-primary hover:underline"
+                        >
+                          /{g.slug}
+                        </Link>
+                        <span className="text-[11px] text-on-surface-variant">·</span>
+                        <Link
+                          href={`/m/${g.slug}`}
+                          className="text-[11px] font-mono text-on-surface-variant hover:underline"
+                        >
+                          /m/{g.slug}
+                        </Link>
+                        <button
+                          type="button"
+                          onClick={() => void handleOpenLandingEditor(g)}
+                          disabled={loadingLandingId === g.id}
+                          className="text-[11px] font-bold text-primary hover:underline cursor-pointer"
+                        >
+                          {loadingLandingId === g.id
+                            ? "Loading..."
+                            : "Edit Landing"}
+                        </button>
+                      </div>
                     </td>
                     <td className="py-3.5 px-4">
                       <span className="font-semibold block">
@@ -796,6 +861,33 @@ export function PlatformAdminClient({
           </div>
         </section>
       </main>
+
+      {/* Public Landing Page Editor Modal (F28) */}
+      {editingLanding ? (
+        <div
+          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs overflow-y-auto p-4 sm:p-6 flex items-start justify-center"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Edit landing page for ${editingLanding.gymName}`}
+        >
+          <div className="w-full max-w-3xl my-4 relative">
+            <button
+              type="button"
+              onClick={() => setEditingLanding(null)}
+              aria-label="Close landing editor"
+              className="absolute top-4 right-4 z-10 w-9 h-9 rounded-full bg-surface-container-high hover:bg-surface-container-highest flex items-center justify-center cursor-pointer"
+            >
+              <span className="material-symbols-outlined text-[18px]">
+                close
+              </span>
+            </button>
+            <PublicProfileEditorCard
+              initial={editingLanding}
+              onSaved={() => setEditingLanding(null)}
+            />
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

@@ -7,4 +7,5 @@ export * from "./billing.js";
 export * from "./busyness.js";
 export * from "./exercises.js";
 export * from "./progress.js";
+export * from "./landing.js";
 export * from "./schemas.js";

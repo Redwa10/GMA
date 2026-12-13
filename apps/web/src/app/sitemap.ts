@@ -1,6 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import type { MetadataRoute } from "next";
-import { getCanonicalGymUrl } from "@/lib/site-url";
+import { getCanonicalGymUrl, getDefaultSiteOrigin } from "@/lib/site-url";
 
 export const revalidate = 3600;
 
@@ -22,12 +22,28 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       return [];
     }
 
-    return data.map((row: { slug: string; updated_at?: string }) => ({
-      url: getCanonicalGymUrl(row.slug),
-      lastModified: row.updated_at ? new Date(row.updated_at) : new Date(),
-      changeFrequency: "weekly" as const,
-      priority: 0.8,
-    }));
+    const origin = getDefaultSiteOrigin();
+    const entries: MetadataRoute.Sitemap = [];
+
+    for (const row of data as Array<{ slug: string; updated_at?: string }>) {
+      const lastModified = row.updated_at ? new Date(row.updated_at) : new Date();
+      // Public gym landing page (/[slug])
+      entries.push({
+        url: `${origin}/${encodeURIComponent(row.slug)}`,
+        lastModified,
+        changeFrequency: "weekly",
+        priority: 0.9,
+      });
+      // Member portal entry (/m/[slug] or subdomain)
+      entries.push({
+        url: getCanonicalGymUrl(row.slug),
+        lastModified,
+        changeFrequency: "weekly",
+        priority: 0.7,
+      });
+    }
+
+    return entries;
   } catch {
     return [];
   }
