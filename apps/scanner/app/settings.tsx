@@ -10,7 +10,6 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { skin } from "@/constants/skin";
 import { getWebBaseUrl } from "@/lib/constants";
 import { countCachedMembers, countUnsyncedCheckIns, getGymDb } from "@/lib/db";
 import { flushCheckInQueue, getAppVersion } from "@/lib/queue";
@@ -60,7 +59,9 @@ export default function SettingsScreen() {
       }
       const syncRes = await runScannerSync(selectedGym.gymId);
       await loadInfo();
-      setStatusMsg(skin.syncedSummary(syncRes.totalMembers, flushRes.flushed));
+      setStatusMsg(
+        `Synced ${syncRes.totalMembers} members. ${flushRes.flushed} queued check-in(s) uploaded.`,
+      );
     } catch (err) {
       setErrorMsg(
         err instanceof Error ? err.message : "Refresh failed. Check internet.",
@@ -97,7 +98,7 @@ export default function SettingsScreen() {
             <Text style={styles.rowValue}>v{getAppVersion()}</Text>
           </View>
           <View style={styles.row}>
-            <Text style={styles.rowLabel}>{skin.cachedMembersLabel}</Text>
+            <Text style={styles.rowLabel}>Cached members</Text>
             <Text style={styles.rowValue}>{memberCount}</Text>
           </View>
           <View style={styles.row}>
@@ -153,7 +154,7 @@ export default function SettingsScreen() {
               router.replace("/gym-picker");
             }}
           >
-            <Text style={ui.secondaryButtonText}>{skin.switchOrg}</Text>
+            <Text style={ui.secondaryButtonText}>Switch Gym</Text>
           </Pressable>
         ) : null}
 
@@ -171,20 +172,16 @@ export default function SettingsScreen() {
           <Text style={ui.label}>Legal</Text>
           <Pressable
             style={styles.row}
-            onPress={() =>
-              void Linking.openURL(`${getWebBaseUrl()}${skin.privacyPath}`)
-            }
+            onPress={() => void Linking.openURL(`${getWebBaseUrl()}/privacy`)}
           >
-            <Text style={styles.linkText}>{skin.privacyTitle}</Text>
+            <Text style={styles.linkText}>Privacy Policy</Text>
             <Text style={styles.rowValue}>→</Text>
           </Pressable>
           <Pressable
             style={[styles.row, { borderBottomWidth: 0 }]}
-            onPress={() =>
-              void Linking.openURL(`${getWebBaseUrl()}${skin.termsPath}`)
-            }
+            onPress={() => void Linking.openURL(`${getWebBaseUrl()}/terms`)}
           >
-            <Text style={styles.linkText}>{skin.termsTitle}</Text>
+            <Text style={styles.linkText}>Terms &amp; Conditions</Text>
             <Text style={styles.rowValue}>→</Text>
           </Pressable>
         </View>

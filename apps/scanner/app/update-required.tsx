@@ -3,7 +3,6 @@ import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { skin } from "@/constants/skin";
 import { checkMinScannerVersion, getAppVersion } from "@/lib/queue";
 import { colors, ui } from "@/lib/theme";
 
@@ -42,7 +41,7 @@ export default function UpdateRequiredScreen() {
       <View style={[ui.container, { justifyContent: "center" }]}>
         <View style={ui.card}>
           <Text style={ui.eyebrow}>Update Required</Text>
-          <Text style={ui.title}>Please update {skin.appName}</Text>
+          <Text style={ui.title}>Please update GymLink Scanner</Text>
           <Text style={ui.body}>
             This version (v{currentVersion}) is older than the minimum required
             version{minVersion ? ` (v${minVersion})` : ""}. Install the latest

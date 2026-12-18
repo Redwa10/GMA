@@ -16,7 +16,6 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { skin } from "@/constants/skin";
 import { ScanResultOverlay } from "@/components/ScanResultOverlay";
 import { UndoCheckInModal } from "@/components/UndoCheckInModal";
 import {
@@ -202,7 +201,7 @@ export default function MemberQuickViewScreen() {
 
     const net = await NetInfo.fetch();
     if (net.isConnected === false) {
-      setErrorMsg(skin.refreshNeedsInternet);
+      setErrorMsg("Needs internet to refresh member data.");
       return;
     }
 
@@ -210,12 +209,12 @@ export default function MemberQuickViewScreen() {
     try {
       await runScannerSync(selectedGym.gymId);
       await loadMember();
-      setBannerMsg(skin.cacheRefreshed);
+      setBannerMsg("Member cache refreshed.");
     } catch (err) {
       setErrorMsg(
         err instanceof Error
           ? `${err.message}. Needs internet to refresh.`
-          : skin.refreshNeedsInternet,
+          : "Needs internet to refresh member data.",
       );
     } finally {
       setRefreshing(false);
@@ -265,8 +264,10 @@ export default function MemberQuickViewScreen() {
     return (
       <SafeAreaView style={ui.screen}>
         <View style={[ui.container, { justifyContent: "center" }]}>
-          <Text style={ui.title}>{skin.memberNotFound}</Text>
-          <Text style={ui.body}>{skin.notInLocalCache}</Text>
+          <Text style={ui.title}>Member not found</Text>
+          <Text style={ui.body}>
+            This member is not in the local cache on this phone.
+          </Text>
           <Pressable style={ui.primaryButton} onPress={() => router.back()}>
             <Text style={ui.primaryButtonText}>Back to Search</Text>
           </Pressable>
@@ -288,7 +289,7 @@ export default function MemberQuickViewScreen() {
 
   const badge =
     st.status === "active"
-      ? { bg: "#dcfce7", text: "#15803d", label: `${skin.validStatus} · ${st.daysLeft}d left` }
+      ? { bg: "#dcfce7", text: "#15803d", label: `Active · ${st.daysLeft}d left` }
       : st.status === "expiring"
         ? {
             bg: "#fef3c7",
@@ -302,8 +303,8 @@ export default function MemberQuickViewScreen() {
             text: "#ba1a1a",
             label:
               st.daysLeft !== null
-                ? `${skin.expiredStatus} ${Math.abs(st.daysLeft)}d ago — Renew at the front desk`
-                : `${skin.expiredStatus} — Renew at the front desk`,
+                ? `Expired ${Math.abs(st.daysLeft)}d ago — Renew at the front desk`
+                : "Expired — Renew at the front desk",
           };
 
   const canUndoToday =
@@ -371,7 +372,7 @@ export default function MemberQuickViewScreen() {
 
         {/* Today's Check-In State */}
         <View style={ui.card}>
-          <Text style={ui.label}>{skin.todayCountLabel}</Text>
+          <Text style={ui.label}>Today&apos;s Check-In Status</Text>
           {lastTodayCheckIn ? (
             <View style={{ gap: 4 }}>
               <Text style={styles.checkedTodayTitle}>

@@ -15,7 +15,6 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { skin } from "@/constants/skin";
 import { formatEthiopianDate, getInitials } from "@/lib/checkin";
 import {
   getCachedGymSettings,
@@ -97,10 +96,10 @@ export default function LookupScreen() {
             style={styles.registerBtn}
             onPress={() => router.push("/register")}
           >
-            <Text style={styles.registerBtnText}>{skin.registerShort}</Text>
+            <Text style={styles.registerBtnText}>+ Register</Text>
           </Pressable>
         </View>
-        <Text style={styles.title}>{skin.searchTitle}</Text>
+        <Text style={styles.title}>Member Search</Text>
       </View>
 
       <View style={styles.searchWrap}>
@@ -108,7 +107,7 @@ export default function LookupScreen() {
           style={ui.input}
           value={query}
           onChangeText={setQuery}
-          placeholder={skin.searchPlaceholder}
+          placeholder="Search name, +251 phone, or M-code..."
           placeholderTextColor={colors.outline}
           autoFocus
           autoCapitalize="none"
@@ -139,11 +138,9 @@ export default function LookupScreen() {
         contentContainerStyle={{ padding: 16, gap: 10 }}
         ListEmptyComponent={
           <View style={styles.emptyBox}>
-            <Text style={styles.emptyTitle}>
-              No cached {skin.memberPluralLower} match
-            </Text>
+            <Text style={styles.emptyTitle}>No cached members match</Text>
             <Text style={ui.body}>
-              Try another name, phone number, code, or status filter.
+              Try another name, phone number, M-code, or status filter.
             </Text>
           </View>
         }
@@ -157,7 +154,7 @@ export default function LookupScreen() {
                     text: "#b45309",
                     label: st.isLastDay ? "Last day" : `${st.daysLeft}d left`,
                   }
-                : { bg: "#ffdad6", text: "#ba1a1a", label: skin.expiredStatus };
+                : { bg: "#ffdad6", text: "#ba1a1a", label: "Expired" };
 
           return (
             <Pressable

@@ -16,7 +16,7 @@
     },
     "android": {
       "package": "com.gymlink.scanner",
-      "versionCode": 3,
+      "versionCode": 8,
       "permissions": [
         "android.permission.CAMERA",
         "android.permission.RECORD_AUDIO"

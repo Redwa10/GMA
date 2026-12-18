@@ -2,7 +2,6 @@ import { useRouter } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { skin } from "@/constants/skin";
 import { runScannerSync, type SyncProgress } from "@/lib/sync";
 import { useSession } from "@/lib/session";
 import { colors, ui } from "@/lib/theme";
@@ -11,9 +10,9 @@ function describe(progress: SyncProgress | null): string {
   if (!progress) return "Preparing...";
   switch (progress.phase) {
     case "fetching":
-      return skin.firstSyncFetching;
+      return "Downloading members, plans, and gym settings...";
     case "saving":
-      return skin.firstSyncSaving(progress.membersReceived ?? 0);
+      return `Saving ${progress.membersReceived ?? 0} members on this phone...`;
     case "photos":
       return `Downloading photos ${progress.photosDone ?? 0} / ${progress.photosTotal ?? 0}...`;
     case "done":
@@ -69,7 +68,10 @@ export default function FirstSyncScreen() {
         <View style={{ gap: 6 }}>
           <Text style={ui.eyebrow}>First sync · {selectedGym.gymName}</Text>
           <Text style={ui.title}>Setting up this phone</Text>
-          <Text style={ui.body}>{skin.firstSyncDesc}</Text>
+          <Text style={ui.body}>
+            All members (including expired ones), active plans, and gym settings are saved on this
+            phone so scanning keeps working offline.
+          </Text>
         </View>
 
         <View style={ui.card}>
@@ -121,9 +123,7 @@ export default function FirstSyncScreen() {
                   router.replace("/gym-picker");
                 }}
               >
-                <Text style={ui.secondaryButtonText}>
-                  {skin.chooseAnotherOrg}
-                </Text>
+                <Text style={ui.secondaryButtonText}>Choose another gym</Text>
               </Pressable>
             ) : null}
             <Pressable

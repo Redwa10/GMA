@@ -14,7 +14,6 @@ import {
 } from "react-native";
 import QRCode from "react-native-qrcode-svg";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { skin } from "@/constants/skin";
 import {
   normalizeEthiopianPhone,
   PAYMENT_METHOD_OPTIONS,
@@ -96,13 +95,13 @@ export default function RegisterMemberScreen() {
     setErrorMsg(null);
 
     if (!isOnline) {
-      setErrorMsg(skin.registerNeedsInternet);
+      setErrorMsg("Needs internet to register a new member.");
       return;
     }
 
     const trimmedName = fullName.trim();
     if (!trimmedName) {
-      setErrorMsg(skin.registerNameRequired);
+      setErrorMsg("Member full name is required.");
       return;
     }
 
@@ -166,7 +165,7 @@ export default function RegisterMemberScreen() {
         >
           <View style={{ gap: 4 }}>
             <Text style={ui.eyebrow}>Registration Complete</Text>
-            <Text style={ui.title}>{skin.passReadyTitle}</Text>
+            <Text style={ui.title}>Member Pass Ready</Text>
           </View>
 
           <View style={[ui.card, { alignItems: "center", gap: 14 }]}>
@@ -183,7 +182,10 @@ export default function RegisterMemberScreen() {
               {formatEthiopianDate(created.endDate)}
             </Text>
             <View style={styles.infoNote}>
-              <Text style={styles.infoNoteText}>{skin.photoAppHint}</Text>
+              <Text style={styles.infoNoteText}>
+                Member sets their mandatory profile photo when opening the
+                Member App.
+              </Text>
             </View>
           </View>
 
@@ -191,7 +193,7 @@ export default function RegisterMemberScreen() {
             style={ui.primaryButton}
             onPress={() => router.replace(`/member/${created.memberId}`)}
           >
-            <Text style={ui.primaryButtonText}>{skin.openQuickView}</Text>
+            <Text style={ui.primaryButtonText}>Open Member Quick View</Text>
           </Pressable>
 
           <Pressable
@@ -219,8 +221,11 @@ export default function RegisterMemberScreen() {
 
         <View style={{ gap: 4 }}>
           <Text style={ui.eyebrow}>{selectedGym.gymName}</Text>
-          <Text style={ui.title}>{skin.registerAction}</Text>
-          <Text style={ui.body}>{skin.registerDesc}</Text>
+          <Text style={ui.title}>Register Member</Text>
+          <Text style={ui.body}>
+            Starts today. Members upload their mandatory profile photo in the
+            Member App.
+          </Text>
         </View>
 
         {!isOnline ? (
@@ -259,7 +264,7 @@ export default function RegisterMemberScreen() {
               placeholderTextColor={colors.outline}
             />
 
-            <Text style={ui.label}>{skin.planLabel}</Text>
+            <Text style={ui.label}>Select Plan</Text>
             <View style={styles.planList}>
               {plans.map((plan) => {
                 const active = plan.id === selectedPlanId;
@@ -324,7 +329,7 @@ export default function RegisterMemberScreen() {
 
             <Text style={ui.label}>Payment Method</Text>
             <Text style={[ui.body, { fontSize: 12 }]}>
-              {skin.recordPaymentHint}
+              Record how the gym received the payment
             </Text>
             <View style={styles.methodRow}>
               {PAYMENT_METHOD_OPTIONS.map((opt) => {

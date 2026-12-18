@@ -12,7 +12,6 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { skin } from "@/constants/skin";
 import { getWebBaseUrl } from "@/lib/constants";
 import { supabase, supabaseConfigError } from "@/lib/supabase";
 import { colors, ui } from "@/lib/theme";
@@ -86,11 +85,11 @@ export default function LoginScreen() {
       >
         <View style={[ui.container, { justifyContent: "center" }]}>
           <View style={{ gap: 6 }}>
-            <Text style={ui.eyebrow}>{skin.appName}</Text>
+            <Text style={ui.eyebrow}>GymLink Scanner</Text>
             <Text style={ui.title}>Staff sign in</Text>
             <Text style={ui.body}>
               {step === "phone"
-                ? skin.loginSubtitlePhone
+                ? "Sign in with the phone number your gym owner registered for you."
                 : "Enter the 6-digit code we sent by SMS."}
             </Text>
           </View>
@@ -186,9 +185,7 @@ export default function LoginScreen() {
             }}
           >
             <Pressable
-              onPress={() =>
-                void Linking.openURL(`${getWebBaseUrl()}${skin.privacyPath}`)
-              }
+              onPress={() => void Linking.openURL(`${getWebBaseUrl()}/privacy`)}
             >
               <Text
                 style={{
@@ -197,14 +194,12 @@ export default function LoginScreen() {
                   color: colors.primary,
                 }}
               >
-                {skin.privacyTitle}
+                Privacy Policy
               </Text>
             </Pressable>
             <Text style={{ fontSize: 13, color: colors.outline }}>·</Text>
             <Pressable
-              onPress={() =>
-                void Linking.openURL(`${getWebBaseUrl()}${skin.termsPath}`)
-              }
+              onPress={() => void Linking.openURL(`${getWebBaseUrl()}/terms`)}
             >
               <Text
                 style={{
@@ -213,7 +208,7 @@ export default function LoginScreen() {
                   color: colors.primary,
                 }}
               >
-                {skin.termsTitle}
+                Terms &amp; Conditions
               </Text>
             </Pressable>
           </View>

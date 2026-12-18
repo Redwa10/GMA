@@ -9,13 +9,12 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { skin } from "@/constants/skin";
 import { colors } from "@/lib/theme";
 
 const UNDO_PRESET_REASONS = [
-  skin.undoPresetWrongMember,
+  "Scanned wrong member",
   "Accidental double scan",
-  skin.undoPresetLeftImmediately,
+  "Member left immediately",
 ] as const;
 
 interface UndoCheckInModalProps {

@@ -2,7 +2,6 @@ import { Redirect } from "expo-router";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { skin } from "@/constants/skin";
 import { getLastSyncAt } from "@/lib/sync";
 import { checkMinScannerVersion } from "@/lib/queue";
 import { useSession } from "@/lib/session";
@@ -69,11 +68,11 @@ export default function Index() {
     return (
       <SafeAreaView style={ui.screen}>
         <View style={[ui.container, { justifyContent: "center" }]}>
-          <Text style={ui.title}>{skin.noAccessTitle}</Text>
+          <Text style={ui.title}>No gym access</Text>
           <Text style={ui.body}>
             {gymsError
-              ? `Could not load your ${skin.orgLabelLower} access: ${gymsError}`
-              : skin.noAccessBody}
+              ? `Could not load your gym access: ${gymsError}`
+              : "This phone number is not an active staff account at any gym. Ask the gym owner to add you."}
           </Text>
           <Pressable style={ui.primaryButton} onPress={() => void reloadGyms()}>
             <Text style={ui.primaryButtonText}>Try again</Text>
